@@ -99,7 +99,20 @@ function createInfraClient({ http = axios, log = () => {} } = {}) {
     kyc: (token, userId) => call('main', 'get', api(`/users/${userId}/kyc`), { headers: bearer(token) }),
     claims: (token, userId) => call('main', 'get', api(`/users/${userId}/claims`), { headers: bearer(token) }),
     documents: (token, userId) => call('main', 'get', api(`/users/${userId}/documents/metadata`), { headers: bearer(token) }),
-    phone: (token, userId) => call('main', 'get', api(`/users/${userId}/phone`), { headers: bearer(token) }),
+    // Phone check: match or not for a number Kora has, never the number itself.
+    phoneMatch: (token, userId, phoneNumber) =>
+      call('main', 'post', api(`/users/${userId}/phone/match`), { data: { phone_number: phoneNumber }, headers: bearer(token) }),
+
+    // ── Trusted data: each answer is encrypted to Kora's own key ───────────
+    // Needs trusted status, the permission, and the trusted code on every call.
+    sensitiveDocuments: (token, userId) =>
+      call('main', 'get', api(`/users/${userId}/documents/sensitive`), { headers: { ...bearer(token), 'X-Trusted-Code': config.trusted.code } }),
+    dateOfBirth: (token, userId) =>
+      call('main', 'get', api(`/users/${userId}/date-of-birth`), { headers: { ...bearer(token), 'X-Trusted-Code': config.trusted.code } }),
+    homeAddress: (token, userId) =>
+      call('main', 'get', api(`/users/${userId}/address`), { headers: { ...bearer(token), 'X-Trusted-Code': config.trusted.code } }),
+    phone: (token, userId) =>
+      call('main', 'get', api(`/users/${userId}/phone`), { headers: { ...bearer(token), 'X-Trusted-Code': config.trusted.code } }),
 
     // ── Zero-knowledge proofs: the answer, not the data ───────────────────
     // 1. a one-use challenge, 2. INFRA proves the facts for this challenge,

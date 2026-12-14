@@ -106,13 +106,14 @@ function warnings(user) {
  * refuses (for example a scope they didn't grant) is left empty, not fatal.
  */
 async function syncFromInfra(infra, accessToken, userId) {
-  const [profile, kyc, claims, documents, phone] = await Promise.all([
+  // The phone number is trusted data: Kora doesn't fetch or keep it at
+  // sign-in. It only notes whether INFRA confirmed a number (the
+  // phone_verified fact); "Trusted details" opens the number on request.
+  const [profile, kyc, claims, documents] = await Promise.all([
     infra.profile(accessToken, userId),
     infra.kyc(accessToken, userId),
     infra.claims(accessToken, userId),
     infra.documents(accessToken, userId),
-    // Only when the person allowed phone:read; 403 / 404 just mean no number.
-    typeof infra.phone === 'function' ? infra.phone(accessToken, userId) : Promise.resolve({ ok: false }),
   ]);
 
   // An expired or revoked token fails every call the same way.
@@ -152,8 +153,8 @@ async function syncFromInfra(infra, accessToken, userId) {
     ...summariseKyc(kyc.ok ? kyc.data?.kyc_records : []),
     claims: claims.ok ? (claims.data?.claims || []) : [],
     documents: documents.ok ? (documents.data?.documents || []) : [],
-    phone: phone.ok && phone.data?.phone_number
-      ? { number: phone.data.phone_number, verified: phone.data.phone_verified === true }
+    phone: claims.ok && (claims.data?.claims || []).some((c) => c.claim_type === 'phone_verified')
+      ? { verified: true }
       : null,
     credential,
     credential_check: credentialCheck,

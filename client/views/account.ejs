@@ -13,7 +13,8 @@
     'kyc:read': 'Whether INFRA verified you, and at what level',
     'claims:read': 'Facts INFRA confirmed, like "Over 18"',
     'documents:metadata': 'Which IDs you verified (never the documents)',
-    'phone:read': 'Your phone number',
+    'phone:read': 'Your phone number (trusted, opened on request)',
+    'phone:match': 'Check a phone number against yours',
     'proof:age_over_18': 'Proof that you are over 18', 'proof:age_over_21': 'Proof that you are over 21',
     'proof:kyc_verified': 'Proof that you are verified', 'proof:unique_human': 'Proof that you are one real person',
     'proof:phone_verified': 'Proof that your phone is confirmed', 'proof:address_verified': 'Proof that your address is confirmed',
@@ -56,10 +57,10 @@
     <li><span class="info-icon"><%- icon('inbox') %></span><span class="info-label">Email</span><span class="info-value"><%= user.email || '—' %></span></li>
     <li><span class="info-icon"><%- icon('phone') %></span><span class="info-label">Phone</span>
       <span class="info-value">
-        <% if (user.phone && user.phone.number) { %>
-          <span class="mono"><%= user.phone.number %></span>
-          <% if (user.phone.verified) { %><span class="pill infra"><%- infraMark() %> Confirmed by INFRA</span><% } else { %><span class="pill">Not confirmed</span><% } %>
-        <% } else { %><span class="muted">Not shared</span><% } %>
+        <% if (user.phone && user.phone.verified) { %>
+          <span class="pill infra"><%- infraMark() %> Confirmed by INFRA</span>
+          <span class="subtle">Kora doesn't keep your number</span>
+        <% } else { %><span class="muted">No confirmed number</span><% } %>
       </span>
     </li>
     <li><span class="info-icon"><%- icon('market') %></span><span class="info-label">Country</span><span class="info-value"><%= countryName(user.country) || '—' %></span></li>
@@ -178,6 +179,111 @@
     });
   })();
 </script>
+
+<section class="card stack" style="margin-top:16px" id="phone-check">
+  <div class="card-head"><span class="card-icon"><%- icon('phone') %></span><div><h2>Check a phone number</h2><span class="subtle">Match or not, never the number</span></div></div>
+  <p class="muted">Type the number you want trade messages on. INFRA tells Kora whether it's the number on your INFRA account and whether INFRA confirmed it. Kora never sees the number INFRA has and doesn't keep the one you type. 5 checks a day.</p>
+  <form class="row" id="phone-form" autocomplete="off">
+    <input id="phone-input" type="tel" inputmode="tel" maxlength="40" placeholder="+234 801 234 5678" aria-label="Phone number to check" required style="flex:1;min-width:180px">
+    <button class="btn primary" type="submit" id="phone-run"><%- infraMark('light') %> Check</button>
+  </form>
+  <p class="subtle" id="phone-status" role="status" aria-live="polite"></p>
+</section>
+<script>
+  (function () {
+    var form = document.getElementById('phone-form');
+    var input = document.getElementById('phone-input');
+    var btn = document.getElementById('phone-run');
+    var status = document.getElementById('phone-status');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      btn.disabled = true; status.textContent = 'Asking INFRA…';
+      fetch('/phone/check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone_number: input.value }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          btn.disabled = false;
+          var text = d.message || 'Something went wrong.';
+          if (d.ok && d.result === 'match') text += d.phone_verified ? ' INFRA confirmed it.' : ' INFRA hasn\'t confirmed it yet.';
+          if (d.ok && typeof d.tries_left_today === 'number') text += ' Checks left today: ' + d.tries_left_today + '.';
+          status.textContent = text;
+          input.value = '';
+        })
+        .catch(function () { btn.disabled = false; status.textContent = 'INFRA is unreachable right now.'; });
+    });
+  })();
+</script>
+
+<% if (trustedEnabled) { %>
+<section class="card stack" style="margin-top:16px" id="trusted-demo">
+  <div class="card-head"><span class="card-icon"><%- icon('id-card') %></span><div><h2>Trusted details, opened only by Kora</h2><span class="subtle">Kora has INFRA trusted status</span></div></div>
+  <p class="muted">Proofs give an answer without the data. A <strong>trusted</strong> app can receive the data itself: your ID number, date of birth and home address, but only with your permission, and only after INFRA has checked the organization and approved it. INFRA locks each detail to Kora's own key, so only Kora can open what's sent. Kora opens them here, shows you what it received (partly hidden) and keeps nothing.</p>
+  <div class="row">
+    <button class="btn primary" type="button" id="trusted-run"><%- infraMark('light') %> Show what Kora received</button>
+    <button class="btn" type="button" id="trusted-hide" hidden>Hide now</button>
+    <span class="subtle" id="trusted-status" role="status" aria-live="polite"></span>
+  </div>
+  <div id="trusted-result" hidden>
+    <ul class="facts-grid" id="trusted-items"></ul>
+    <ul class="access-list" id="trusted-details" style="margin-top:12px"></ul>
+  </div>
+</section>
+<script>
+  (function () {
+    var btn = document.getElementById('trusted-run');
+    var hideBtn = document.getElementById('trusted-hide');
+    var status = document.getElementById('trusted-status');
+    var box = document.getElementById('trusted-result');
+    var itemsEl = document.getElementById('trusted-items');
+    var detailsEl = document.getElementById('trusted-details');
+    var timer = null;
+    var tick = '<span class="fact-tick"><%- icon('check') %></span>';
+    var dash = '<span class="fact-tick" style="background:var(--line, #ccc)">–</span>';
+    var bad = '<span class="fact-tick" style="background:var(--bad)">!</span>';
+    // Values go in as text only, never as markup.
+    function item(mark, label, sub) {
+      var el = document.createElement('li');
+      el.innerHTML = mark + '<span><strong></strong><span class="subtle"></span></span>';
+      el.querySelector('strong').textContent = label;
+      el.querySelector('.subtle').textContent = sub;
+      return el;
+    }
+    function clear(msg) {
+      clearTimeout(timer);
+      itemsEl.innerHTML = ''; detailsEl.innerHTML = '';
+      box.hidden = true; hideBtn.hidden = true;
+      status.textContent = msg || '';
+    }
+    hideBtn.addEventListener('click', function () { clear('Hidden. Kora kept none of it.'); });
+    btn.addEventListener('click', function () {
+      clear('Asking INFRA…');
+      btn.disabled = true;
+      fetch('/trusted/demo', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          btn.disabled = false;
+          if (!d.items) { status.textContent = d.message || 'Something went wrong.'; return; }
+          status.textContent = d.opened + ' of ' + d.items.length + ' opened with Kora\'s key. Hidden again in 60 seconds.';
+          d.items.forEach(function (i) {
+            var mark = i.status === 'opened' ? tick : (i.status === 'failed' ? bad : dash);
+            itemsEl.appendChild(item(mark, i.label, i.status === 'opened' ? i.shown : i.message));
+          });
+          var first = d.items.filter(function (i) { return i.status === 'opened'; })[0];
+          if (first) {
+            detailsEl.appendChild(item(tick, 'Locked to Kora\'s key', 'Each detail arrived encrypted to key version ' + first.key_version + ' and was opened on Kora\'s server in ' + first.open_ms + ' ms.'));
+            detailsEl.appendChild(item(tick, 'Checked', 'Made by INFRA, for Kora only, and not expired (each lasts one hour).'));
+          }
+          detailsEl.appendChild(item(tick, 'Kept nothing', 'Not saved, not logged, not in your session. Hide it now or it goes in 60 seconds.'));
+          if (d.items.some(function (i) { return i.status === 'no_permission'; })) {
+            detailsEl.appendChild(item(dash, 'Missing permission', 'Sign out, sign in again and allow the trusted details.'));
+          }
+          box.hidden = false; hideBtn.hidden = false;
+          timer = setTimeout(function () { clear('Hidden. Kora kept none of it.'); }, 60000);
+        })
+        .catch(function () { btn.disabled = false; status.textContent = 'INFRA is unreachable right now.'; });
+    });
+  })();
+</script>
+<% } %>
 
 <section class="card stack" style="margin-top:16px" id="infra-events">
   <div class="card-head"><span class="card-icon"><%- icon('bell') %></span><div><h2>What INFRA told Kora</h2><span class="subtle">INFRA tells Kora when something about your verification changes. Here is what it said, and what Kora did.</span></div></div>

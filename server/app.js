@@ -98,6 +98,8 @@ function createApp({ infra } = {}) {
   app.use(require('./routes/merchant')({ infra }));
   app.use(require('./routes/account')());
   app.use(require('./routes/zk')({ infra }));
+  app.use(require('./routes/trusted')({ infra }));
+  app.use(require('./routes/phone')({ infra }));
   app.use(require('./routes/verify')());
 
   app.use((req, res) => {

@@ -30,7 +30,13 @@ function fakeInfra(overrides = {}) {
     profile: track('profile', () => ok({ user_id: user.id, ...user.profile })),
     kyc: track('kyc', () => (user.kyc.length ? ok({ user_id: user.id, kyc_records: user.kyc }) : fail(404, 'KYC_NOT_FOUND', 'No KYC profile found for user'))),
     claims: track('claims', () => ok({ user_id: user.id, claims: user.claims })),
-    phone: track('phone', () => (user.phone ? ok({ user_id: user.id, ...user.phone }) : fail(404, 'NO_PHONE_NUMBER', 'No phone number'))),
+    // The number itself is trusted data (tests/trusted.test.js); here only the check.
+    phone: track('phone', () => fail(404, 'NO_PHONE_NUMBER', 'No phone number')),
+    phoneMatch: track('phoneMatch', (token, userId, number) => {
+      if (!user.phone) return ok({ user_id: user.id, result: 'no_phone_number', phone_verified: false, tries_left_today: 4 });
+      const digits = (v) => String(v).replace(/\D/g, '');
+      return ok({ user_id: user.id, result: digits(number) === digits(user.phone.phone_number) ? 'match' : 'no_match', phone_verified: user.phone.phone_verified === true, tries_left_today: 4 });
+    }),
     documents: track('documents', () => ok({ user_id: user.id, documents: [{ document_type: 'passport', status: 'verified', expiry_date: '2030-01-01', verified_at: '2026-05-01' }] })),
     redeemConnectCode: track('redeemConnectCode', ({ app }) => ok({
       status: 'approved',

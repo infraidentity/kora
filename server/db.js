@@ -164,8 +164,13 @@ try { db.exec("ALTER TABLE users ADD COLUMN flags_json TEXT NOT NULL DEFAULT '{}
 try { db.exec('ALTER TABLE users ADD COLUMN credential TEXT'); } catch { /* already there */ }
 try { db.exec('ALTER TABLE users ADD COLUMN credential_check_json TEXT'); } catch { /* already there */ }
 try { db.exec('ALTER TABLE partner_checks ADD COLUMN signed_result TEXT'); } catch { /* already there */ }
-// The phone number the person shared (phone:read) and whether INFRA confirmed it.
+// Whether INFRA confirmed the person's phone number: { verified: true } or
+// null. Never the number: it's trusted data, opened on request only.
 try { db.exec('ALTER TABLE users ADD COLUMN phone_json TEXT'); } catch { /* already there */ }
+// Numbers kept before the phone became trusted data: drop them, keep only
+// whether they were confirmed.
+db.exec(`UPDATE users SET phone_json = CASE WHEN json_extract(phone_json, '$.verified') = 1 THEN '{"verified":true}' ELSE NULL END
+         WHERE phone_json IS NOT NULL AND json_extract(phone_json, '$.number') IS NOT NULL`);
 
 const json = (value, fallback) => {
   try { return value ? JSON.parse(value) : fallback; } catch { return fallback; }
@@ -248,7 +253,7 @@ function saveUser(user) {
   });
 }
 
-/** The phone number from INFRA's "access allowed" notice (null removes it). */
+/** Whether INFRA confirmed the person's phone ({ verified: true }, or null). Never the number. */
 function setPhone(userId, phone) {
   db.prepare('UPDATE users SET phone_json = ? WHERE id = ?').run(phone ? JSON.stringify(phone) : null, userId);
 }

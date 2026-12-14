@@ -33,7 +33,9 @@ const config = {
     scopes: env.SCOPES || 'profile:read kyc:read claims:read documents:metadata offline_access proof:age_over_18 proof:age_over_21 proof:kyc_verified proof:unique_human proof:phone_verified proof:address_verified proof:watchlist_clear proof:resident_country proof:resident_state proof:postal_region',
     // Asked for too, but sign-in still works without them: if Kora's app on
     // INFRA doesn't allow one yet, Kora signs in again without it.
-    optionalScopes: env.OPTIONAL_SCOPES ?? 'phone:read',
+    // phone:match checks a number the trader types against the one INFRA has
+    // (match or not, never the number). The number itself is trusted data.
+    optionalScopes: env.OPTIONAL_SCOPES ?? 'phone:match',
     authUrl: env.HYDRA_AUTH_URL || 'https://oauth.infraidentity.com/oauth2/auth',
     tokenUrl: env.HYDRA_TOKEN_URL || 'https://oauth.infraidentity.com/oauth2/token',
   },
@@ -41,6 +43,19 @@ const config = {
   payv: {
     clientId: env.PAYV_CLIENT_ID || env.CLIENT_ID || '',
     clientSecret: env.PAYV_CLIENT_ID ? (env.PAYV_CLIENT_SECRET || '') : (env.CLIENT_SECRET || ''),
+  },
+
+  // Trusted status: INFRA shares identity numbers, the date of birth and the
+  // home address, each encrypted to Kora's own public key. Both values are
+  // secrets: set them in the host's environment, never in this repo.
+  //   TRUSTED_CODE            the trusted code from the developer portal (shown once)
+  //   ENCRYPTION_PRIVATE_KEY  the EC P-256 private key (PKCS#8 PEM) whose public
+  //                           half is registered under Trusted status
+  // Without both, the trusted permissions aren't asked for at sign-in.
+  trusted: {
+    code: env.TRUSTED_CODE || '',
+    privateKeyPem: (env.ENCRYPTION_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    scopes: env.TRUSTED_SCOPES ?? 'documents:sensitive dob:read address:read phone:read',
   },
 
   // Signs both webhooks and deletion callbacks (INFRA uses the app's webhook
@@ -52,6 +67,12 @@ const config = {
 };
 
 config.isProduction = config.env === 'production';
+config.trusted.enabled = Boolean(config.trusted.code && config.trusted.privateKeyPem);
+// Asked for like the other optional permissions: if INFRA hasn't approved one
+// for Kora, sign-in falls back to asking without the optional ones.
+if (config.trusted.enabled && config.trusted.scopes) {
+  config.oauth.optionalScopes = [config.oauth.optionalScopes, config.trusted.scopes].filter(Boolean).join(' ');
+}
 
 // The dev fallback is public (it's in this file): anyone could sign session
 // cookies with it. A deployed Kora must set its own.

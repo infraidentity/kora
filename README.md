@@ -64,6 +64,8 @@ part of INFRA's API.
 | **INFRA proof** stamped on every trade, checkable later | `POST /claims/verify` |
 | **Merchant badge**: the merchant pays a USDC fee from their wallet for Kora to reuse their verification | `POST /payv/verification` (402 → PAYMENT-SIGNATURE, x402 v2), `/payv/wallet-links` |
 | **Live updates**: limits change the moment INFRA verifies someone; withdrawn access deletes their data and signs them out | webhooks (all 9 events), deletion callback, `POST /deletion/acknowledge` |
+| **Trusted details** (Kora has INFRA trusted status): your ID number, date of birth, home address and phone number, each encrypted to Kora's own key, opened on Kora's server, shown to you partly hidden, and kept nowhere | `GET /users/:id/documents/sensitive`, `/date-of-birth`, `/address`, `/phone` (with `X-Trusted-Code`) |
+| **Check a phone number**: type a number and INFRA says whether it's the one on your INFRA account (and whether INFRA confirmed it); Kora never gets the number INFRA has | `POST /users/:id/phone/match` |
 | **Developer panel** at `/dev`: every call to INFRA and every webhook, with signature results | — |
 
 Trades are simulated (no dollars or USDC change hands in a trade). Four demo
@@ -117,6 +119,23 @@ records the merchant's consent without counting toward the plan.
   screen. Facts INFRA hasn't confirmed for you show as "not confirmed". The page then checks
   the same proof with a different challenge to show a copied proof is refused.
   See https://docs.infraidentity.com/proofs/.
+- **Trusted details**: on Your details, press "Show what Kora received". Kora
+  asks INFRA for your identity numbers, date of birth, home address and phone
+  number (the trusted permissions `documents:sensitive`, `dob:read`,
+  `address:read`, `phone:read`, which
+  you agree to at sign-in), sending its trusted code with each call. Each one
+  arrives as a JWE encrypted to Kora's public key; Kora opens it with its
+  private key, checks INFRA made it for Kora and it hasn't expired, and shows
+  it partly hidden. Nothing is saved, logged or kept in the session, and the
+  page hides it again after 60 seconds. Needs `TRUSTED_CODE` and
+  `ENCRYPTION_PRIVATE_KEY` (see `.env.example`); without them the card and the
+  trusted permissions are left out.
+- **Check a phone number**: on Your details, type a number and press Check.
+  Kora asks INFRA whether it's the number on your INFRA account (`phone:match`,
+  5 checks a day) and shows match or no match and whether INFRA confirmed it.
+  Kora never receives the number INFRA has and doesn't keep the one you type.
+  Your phone number itself is trusted data: Kora keeps only whether it's
+  confirmed, and opens the number only in Trusted details.
 - **Signed by INFRA**: Your details shows whether the facts INFRA shared
   check out against INFRA's public key. Check them yourself (from this
   folder; settings come from `.env`):

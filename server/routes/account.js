@@ -19,6 +19,7 @@ module.exports = function accountRoutes() {
       signedInWithInfra: Boolean(req.session.tokens),
       claimLabels: CLAIM_LABELS,
       accountsUrl: config.accountsUrl,
+      trustedEnabled: config.trusted.enabled,
       flash: takeFlash(req),
     });
   });

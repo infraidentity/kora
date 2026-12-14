@@ -129,10 +129,11 @@ function applyEvent(type, data, { simulated = false } = {}) {
     }
 
     case 'consent_granted':
-      // The phone number arrives here too when the person allowed phone:read.
-      if (data.phone && data.phone.phone_number && db.getUser(userId)) {
-        db.setPhone(userId, { number: data.phone.phone_number, verified: data.phone.phone_verified === true });
-        return 'Noted. Saved the phone number the person shared.';
+      // INFRA says whether the person has a confirmed number, never the
+      // number itself (it's trusted data). Kora keeps only that.
+      if (data.phone && db.getUser(userId)) {
+        db.setPhone(userId, data.phone.phone_verified === true ? { verified: true } : null);
+        return 'Noted whether the phone number is confirmed.';
       }
       return 'Noted.';
 
