@@ -21,6 +21,7 @@
       <nav class="nav" aria-label="Main">
         <a href="/market" class="<%= here === 'market' ? 'on' : '' %>"><%- icon('market') %>Market</a>
         <a href="/merchant" class="<%= here === 'merchant' ? 'on' : '' %>"><%- icon('badge') %>Merchant badge</a>
+        <a href="/solana-tokens" class="<%= here === 'solana-tokens' ? 'on' : '' %>"><%- icon('wallet') %>Solana tokens</a>
         <a href="/account" class="<%= here === 'account' ? 'on' : '' %>"><%- icon('user') %>Your details</a>
       </nav>
       <div class="who">
@@ -28,7 +29,9 @@
         <form method="post" action="/logout" class="inline"><button class="btn small" type="submit" aria-label="Sign out"><%- icon('logout') %><span class="hide-sm">Sign out</span></button></form>
       </div>
     <% } else { %>
-      <div style="flex:1"></div>
+      <nav class="nav" aria-label="Public">
+        <a href="/solana-tokens" class="<%= here === 'solana-tokens' ? 'on' : '' %>"><%- typeof icon === 'function' ? icon('wallet') : '' %>Solana tokens</a>
+      </nav>
     <% } %>
   </div>
 </header>

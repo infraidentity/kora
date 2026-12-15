@@ -1,0 +1,138 @@
+<%- include('partials/head') %>
+
+<div class="page-head">
+  <div>
+    <span class="pill brand">Base × CoinGecko API × 0x v2 · INFRA PAY-V</span>
+    <h1 style="margin-top:8px">Pay for identity verification with any Base token</h1>
+    <p>INFRA PAY-V settles merchant verification in <strong>$<%= catalog ? catalog.fee_usdc_display : '0.95' %> USDC</strong> via gasless EIP-3009 x402 v2. On Base, Kora scans your wallet and converts <strong>ETH, WETH, cbBTC, cbETH, AERO, or qualifying long-tail Base ERC-20 tokens</strong> into USDC via 0x Swap API v2 — guarded in real time by <strong>CoinGecko spot prices, Base DEX pool liquidity, and spread checks</strong>.</p>
+  </div>
+  <div class="row">
+    <a class="btn <%= network === 'mainnet' ? 'primary' : '' %> small" href="/base-tokens?network=mainnet<%= tokens ? '&tokens=' + encodeURIComponent(tokens) : '' %>">Base Mainnet</a>
+    <a class="btn <%= network === 'sepolia' ? 'primary' : '' %> small" href="/base-tokens?network=sepolia<%= tokens ? '&tokens=' + encodeURIComponent(tokens) : '' %>">Base Sepolia</a>
+    <% if (user) { %>
+      <a class="btn small" href="/merchant">Try at checkout →</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (loadError) { %>
+  <div class="notice warn"><%= loadError %></div>
+<% } %>
+
+<% if (catalog) { %>
+  <div class="sol-kpi-grid">
+    <div class="sol-kpi">
+      <div class="k-label">PAY-V Settlement Fee</div>
+      <div class="k-val"><%= catalog.fee_usdc_display %> USDC</div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Accepted + Long-Tail</div>
+      <div class="k-val"><%= (catalog.summary.direct || 0) + (catalog.summary.accepted || 0) + (catalog.summary.long_tail || 0) %> / <%= catalog.summary.total %></div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Min Pool Liquidity Gate</div>
+      <div class="k-val">$<%= Number(catalog.risk_policy.min_liquidity_usd).toLocaleString('en-US') %></div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Max Spot Spread Guard</div>
+      <div class="k-val"><%= catalog.risk_policy.max_spread_pct %>%</div>
+    </div>
+  </div>
+<% } %>
+
+<section class="card stack" style="margin-bottom:16px">
+  <div class="spread">
+    <div>
+      <h2>Test any long-tail Base ERC-20 token live</h2>
+      <p class="subtle">Paste any Base ERC-20 contract address below. INFRA queries CoinGecko Onchain Base pool reserves, 24h DEX volume, and spot price to classify whether it passes safety gates for PAY-V conversion.</p>
+    </div>
+  </div>
+  <form method="get" action="/base-tokens" class="row" id="base-token-check-form">
+    <input type="hidden" name="network" value="<%= network %>">
+    <input name="tokens" value="<%= tokens %>" placeholder="Paste any Base ERC-20 address (e.g. 0x940181a94A35A4569E4529A3CDfB74e38FD98631)" style="flex:1;min-width:260px" aria-label="Base ERC-20 token address">
+    <button class="btn primary" type="submit">Inspect via CoinGecko</button>
+    <% if (tokens) { %>
+      <a class="btn" href="/base-tokens?network=<%= network %>">Clear</a>
+    <% } %>
+  </form>
+</section>
+
+<section class="card">
+  <div class="spread" style="margin-bottom:12px">
+    <div>
+      <h2>Live CoinGecko Base conversion board</h2>
+      <p class="subtle">Real-time USD spot prices, 24h changes, Base DEX pool reserves, and estimated input for a <%= catalog ? catalog.fee_usdc_display : '0.95' %> USDC verification.</p>
+    </div>
+    <span class="subtle">Powered by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko API</a> + 0x v2</span>
+  </div>
+
+  <% if (catalog && catalog.tokens && catalog.tokens.length) { %>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Token</th>
+            <th>CoinGecko USD</th>
+            <th>24h</th>
+            <th>Pool Liquidity</th>
+            <th>24h Volume</th>
+            <th>Est. for <%= catalog.fee_usdc_display %> USDC</th>
+            <th>PAY-V Risk Gate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% catalog.tokens.forEach(function (t) {
+               const fmtUsd = (n) => {
+                 if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+                 const v = Number(n);
+                 if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+                 if (v >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+                 if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'k';
+                 return '$' + v.toFixed(2);
+               };
+               const fmtPrice = (p) => {
+                 if (p === null || p === undefined || !Number.isFinite(Number(p))) return '—';
+                 const v = Number(p);
+                 if (v >= 1) return '$' + v.toFixed(4).replace(/\.?0+$/, '');
+                 if (v >= 0.001) return '$' + v.toFixed(6).replace(/\.?0+$/, '');
+                 return '$' + v.toPrecision(4);
+               };
+               const pillClass = t.status === 'direct' || t.status === 'accepted' ? 'ok' : (t.status === 'long_tail' ? 'brand' : 'bad');
+          %>
+            <tr>
+              <td>
+                <strong><%= t.symbol %></strong> <span class="muted"><%= t.name %></span>
+                <div class="mono subtle"><%= t.address.slice(0, 6) %>…<%= t.address.slice(-6) %></div>
+              </td>
+              <td class="mono"><%= fmtPrice(t.usd_price) %></td>
+              <td>
+                <% if (t.change_24h_pct !== null && t.change_24h_pct !== undefined) { %>
+                  <span class="<%= t.change_24h_pct >= 0 ? 'chg-up' : 'chg-down' %>"><%= t.change_24h_pct >= 0 ? '+' : '' %><%= Number(t.change_24h_pct).toFixed(2) %>%</span>
+                <% } else { %>
+                  <span class="subtle">—</span>
+                <% } %>
+              </td>
+              <td class="mono"><%= fmtUsd(t.liquidity_usd) %></td>
+              <td class="mono"><%= fmtUsd(t.volume_24h_usd) %></td>
+              <td class="mono">
+                <% if (t.estimated_input_display) { %>
+                  <strong><%= t.estimated_input_display %> <%= t.symbol %></strong>
+                <% } else { %>
+                  <span class="subtle">—</span>
+                <% } %>
+              </td>
+              <td>
+                <span class="pill <%= pillClass %>"><%= t.tier_label %></span>
+                <div class="subtle" style="margin-top:4px;font-size:12px"><%= t.reason %></div>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } else { %>
+    <p class="muted">No Base token data loaded yet.</p>
+  <% } %>
+</section>
+
+<%- include('partials/foot') %>

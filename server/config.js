@@ -43,8 +43,11 @@ const config = {
     tokenUrl: env.HYDRA_TOKEN_URL || 'https://oauth.infraidentity.com/oauth2/token',
   },
 
-  payv: {
-    clientId: env.PAYV_CLIENT_ID || env.CLIENT_ID || '',
+  // Reown (WalletConnect) project id for the wallet picker's QR / mobile-wallet option. It is public by design;
+  // the project must allow this site's domain. Without it the picker just leaves that option out.
+  reownProjectId: env.REOWN_PROJECT_ID || '',
+
+  payv: {    clientId: env.PAYV_CLIENT_ID || env.CLIENT_ID || '',
     clientSecret: env.PAYV_CLIENT_ID ? (env.PAYV_CLIENT_SECRET || '') : (env.CLIENT_SECRET || ''),
   },
 

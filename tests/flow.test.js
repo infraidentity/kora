@@ -325,6 +325,15 @@ describe('Merchant badge with PayV', () => {
     const link = await json(agent.post(`/merchant/pay/${id}/wallet-link`)).send({ address: WALLET });
     expect(link.body).toEqual({ ok: true, challenge_id: 'ch_1', message: 'Link wallet to INFRA' });
     expect(infra.calls.find((c) => c.name === 'startWalletLink').args[0]).toEqual({ paymentRequestId: 'pr_link', address: WALLET });
+
+    // After the signature INFRA gives its one-tap approval page; Kora passes it to the page.
+    infra.signWalletLink = async () => ({ ok: true, data: { challenge_id: 'ch_1', status: 'awaiting_user', approval_url: 'https://accounts.infraidentity.com/approve/wallet-link/ch_1' } });
+    const signed = await json(agent.post(`/merchant/pay/${id}/wallet-link/ch_1/signature`)).send({ signature: '0x' + 'ab'.repeat(65) });
+    expect(signed.body).toEqual({ ok: true, status: 'awaiting_user', approval_url: 'https://accounts.infraidentity.com/approve/wallet-link/ch_1' });
+    // Anything that isn't INFRA Accounts' approval page is never handed to the browser.
+    infra.signWalletLink = async () => ({ ok: true, data: { status: 'awaiting_user', approval_url: 'https://evil.example/approve/wallet-link/ch_1' } });
+    expect((await json(agent.post(`/merchant/pay/${id}/wallet-link/ch_1/signature`)).send({ signature: '0x' + 'ab'.repeat(65) })).body.approval_url).toBeNull();
+
     expect((await json(agent.get(`/merchant/pay/${id}/wallet-link/ch_1`))).body).toEqual({ ok: true, status: 'linked' });
 
     infra.payvVerification = quoted;

@@ -38,6 +38,12 @@ const MESSAGES = {
   DELIVERY_FAILED: "INFRA couldn't prepare your verification. Nothing was charged.",
   WALLET_LINK_FAILED: "The wallet couldn't be linked. Check you signed with the same wallet and try again.",
   ENVIRONMENT_MISMATCH: "Test credentials only work with INFRA sandbox users, and live credentials only with real accounts.",
+  TOKEN_RISK_BLOCKED: 'This Solana token did not pass CoinGecko liquidity and volume safety checks. Pick USDC, SOL, or another verified token.',
+  SPREAD_TOO_HIGH: 'The DEX quote deviated too far from CoinGecko spot price, so INFRA blocked it to protect you. Refresh or pick another token.',
+  PRICE_IMPACT_TOO_HIGH: 'Swap price impact is too high for this token right now. Try SOL, USDC, or another liquid Solana token.',
+  SWAP_ROUTE_UNAVAILABLE: 'No Solana swap route is available for this token right now. Try SOL or USDC.',
+  SWAP_TX_BUILD_FAILED: 'Could not prepare the Solana swap transaction. Refresh your quote and try again.',
+  SOLANA_RPC_ERROR: 'Could not read your Solana wallet balances right now. Please try again in a moment.',
 
   // Claims
   MISSING_PROOF_HASH: 'There is no proof to check yet.',

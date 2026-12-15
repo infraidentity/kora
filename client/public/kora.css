@@ -161,6 +161,28 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .btn:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 input[type="number"] { font-family: var(--font-mono); }
 .field + .field { margin-top: 12px; }
+
+/* Network choice and wallet picker (PayV page). The global input rule is for text fields, so radios opt out. */
+#network-choice { margin: 12px 0; }
+#network-choice .choice {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px 14px; cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg); font-weight: 600; font-size: 14px;
+}
+#network-choice .choice input { width: 18px; height: 18px; padding: 0; margin: 0; flex: none; accent-color: var(--brand); box-shadow: none; }
+#network-choice .choice:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.wallet-modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.6); }
+.wallet-modal[hidden] { display: none; }
+.wallet-sheet { width: 100%; max-width: 380px; max-height: 85vh; overflow: auto; padding: 20px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line-strong); }
+.wallet-sheet h3 { margin: 0 0 4px; font-size: 18px; }
+.wallet-sheet .group { margin: 16px 0 6px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.wallet-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; height: auto; padding: 10px 12px; margin: 0 0 6px; cursor: pointer; text-align: left;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 650; text-decoration: none;
+}
+.wallet-row:hover { background: var(--raised); text-decoration: none; }
+.wallet-row img, .wallet-row .dot { width: 32px; height: 32px; border-radius: 8px; flex: none; object-fit: cover; background: var(--raised); }
+.wallet-row .tag { margin-left: auto; font-size: 11px; font-weight: 650; color: var(--brand); }
+.wallet-close { float: right; width: auto; height: 32px; padding: 0 12px; }
 .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
 
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--raised); color: var(--muted); white-space: nowrap; }
@@ -440,8 +462,34 @@ footer.foot strong { color: var(--fg); font-family: var(--font-display); }
 
 .danger-zone { border-color: color-mix(in srgb, var(--bad) 25%, var(--line)); }
 
-/* Wallet picker on the merchant payment page (several wallets installed). */
-.wallet-picker { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.wallet-picker p { width: 100%; margin: 0; }
-.wallet-option { display: inline-flex; align-items: center; gap: 6px; }
-.wallet-option img { border-radius: 4px; }
+/* Spinner for waits (payment page). Takes the text colour, so it works on any button or notice. */
+.spin { display: inline-block; width: 1em; height: 1em; margin-right: .6em; vertical-align: -.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: kora-spin .8s linear infinite; }
+@keyframes kora-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+
+/* ── Solana Multi-Token Conversion (CoinGecko + Jupiter ExactOut) ───────── */
+.sol-panel { margin-top: 12px; padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--bg); }
+.sol-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.sol-token-list { display: grid; gap: 8px; max-height: 290px; overflow: auto; }
+.sol-token-opt {
+  display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+  cursor: pointer; margin: 0; font-weight: 550; transition: border-color .15s, background .15s;
+}
+.sol-token-opt:hover:not(.blocked) { border-color: var(--brand); }
+.sol-token-opt.selected { border-color: var(--brand); background: var(--brand-soft); }
+.sol-token-opt.blocked { opacity: .68; cursor: not-allowed; background: var(--raised); }
+.sol-token-opt input[type="radio"] { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--brand); box-shadow: none; }
+.sol-token-meta { display: grid; gap: 2px; min-width: 0; }
+.sol-token-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sol-token-sub { font-size: 12px; color: var(--muted); }
+.sol-token-right { text-align: right; font-family: var(--font-mono); font-size: 12.5px; }
+.sol-quote-box { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); font-size: 13px; }
+.sol-quote-box dl.facts { gap: 6px 14px; }
+.sol-attr { margin-top: 10px; font-size: 12px; color: var(--subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chg-up { color: var(--ok); font-family: var(--font-mono); font-size: 12px; }
+.chg-down { color: var(--bad); font-family: var(--font-mono); font-size: 12px; }
+.sol-kpi-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
+.sol-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; }
+.sol-kpi .k-label { font-size: 12px; color: var(--subtle); text-transform: uppercase; letter-spacing: .05em; font-weight: 650; }
+.sol-kpi .k-val { font-family: var(--font-mono); font-size: 20px; font-weight: 700; margin-top: 4px; }

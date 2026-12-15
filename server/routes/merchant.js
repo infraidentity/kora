@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const config = require('../config');
 const db = require('../db');
-const { requireUser, flash, takeFlash } = require('../services/session');
+const { currentUser, requireUser, flash, takeFlash } = require('../services/session');
 const { messageFor } = require('../services/messages');
 const { normaliseCode } = require('../services/trade-identity');
 
@@ -26,7 +26,9 @@ const { normaliseCode } = require('../services/trade-identity');
  *      INFRA takes the money only after the data is ready.
  */
 const SCOPES = ['profile:basic', 'kyc:status'];
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+// An Ethereum address (0x...) or a Solana one (base58). Solana addresses are case-sensitive.
+const ADDRESS_RE = /^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const sameCase = (a) => (/^0x/i.test(a) ? a.toLowerCase() : a);
 
 module.exports = function merchantRoutes({ infra }) {
   const router = express.Router();
@@ -84,7 +86,7 @@ module.exports = function merchantRoutes({ infra }) {
   router.get('/merchant/pay/:id', requireUser, (req, res) => {
     const check = loadCheck(req, res);
     if (!check) return;
-    res.render('merchant-pay', { title: 'Pay with your wallet', user: req.user, check, flash: takeFlash(req) });
+    res.render('merchant-pay', { reownProjectId: config.reownProjectId, title: 'Pay with your wallet', user: req.user, check, flash: takeFlash(req) });
   });
 
   // Step 2: price for this wallet. Asked again after a wallet is linked.
@@ -107,7 +109,7 @@ module.exports = function merchantRoutes({ infra }) {
       if (quote.status === 402 && b.payment_request_id && (b.accepts || [])[0]) {
         db.setMerchantQuote(check.id, {
           paymentRequestId: b.payment_request_id,
-          payerAddress: (b.payer_address || address).toLowerCase(),
+          payerAddress: sameCase(b.payer_address || address),
           amountDisplay: b.amount_display || null,
           assetSymbol: b.asset_symbol || 'USDC',
           requirementsJson: JSON.stringify(b.accepts[0]),
@@ -116,6 +118,12 @@ module.exports = function merchantRoutes({ infra }) {
         return res.json({
           ok: true,
           requirements: b.accepts[0],
+          // Every way INFRA offered to be paid (Base, and Robinhood Chain when
+          // it is added). The browser picks one and signs that one.
+          options: b.accepts.map((a, i) => ({
+            requirements: a,
+            asset_symbol: (Array.isArray(b.accepts_symbols) && b.accepts_symbols[i]) || b.asset_symbol || 'USDC',
+          })),
           // x402 version 2: the browser echoes these in the signed payment.
           resource: b.resource || null,
           extensions: b.extensions || null,
@@ -129,7 +137,7 @@ module.exports = function merchantRoutes({ infra }) {
         // No price yet. Keep the request id: wallet linking runs against it.
         db.setMerchantQuote(check.id, {
           paymentRequestId: b.payment_request_id,
-          payerAddress: address.toLowerCase(),
+          payerAddress: sameCase(address),
           amountDisplay: null,
           assetSymbol: null,
           requirementsJson: null,
@@ -220,7 +228,11 @@ module.exports = function merchantRoutes({ infra }) {
         signature: String(req.body.signature || ''),
       });
       if (!r.ok) return res.status(400).json({ ok: false, message: messageFor(r, "INFRA didn't accept that signature.") });
-      res.json({ ok: true, status: r.data?.status || 'pending' });
+      // INFRA's one-tap approval page. Only passed on when it really is INFRA
+      // Accounts, so the browser never opens an address from anywhere else.
+      const url = typeof r.data?.approval_url === 'string' ? r.data.approval_url : '';
+      const approvalUrl = url.startsWith(`${config.accountsUrl}/approve/wallet-link/`) ? url : null;
+      res.json({ ok: true, status: r.data?.status || 'pending', approval_url: approvalUrl });
     } catch (err) {
       res.status(503).json({ ok: false, message: messageFor(err) });
     }
@@ -233,6 +245,267 @@ module.exports = function merchantRoutes({ infra }) {
       const r = await infra.walletLinkStatus({ challengeId: req.params.challengeId, paymentRequestId: check.payment_request_id });
       if (!r.ok) return res.status(400).json({ ok: false, message: messageFor(r, "INFRA couldn't check the wallet link.") });
       res.json({ ok: true, status: r.data?.status || 'pending' });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // ── Solana Multi-Token Live Conversion (CoinGecko + Jupiter ExactOut) ────
+  // Public live board of accepted Solana & long-tail SPL tokens priced by CoinGecko.
+  router.get('/solana-tokens', async (req, res) => {
+    const network = req.query.network === 'devnet' ? 'devnet' : 'mainnet';
+    const mints = typeof req.query.mints === 'string' ? req.query.mints.trim() : '';
+    let catalog = null;
+    let loadError = null;
+    try {
+      const r = await infra.payvSolanaCatalog({ network, mints: mints || undefined });
+      if (r.ok && r.data) {
+        catalog = r.data;
+      } else {
+        loadError = messageFor(r, 'Could not load live CoinGecko Solana token rates right now.');
+      }
+    } catch (err) {
+      loadError = messageFor(err);
+    }
+    res.render('solana-tokens', {
+      title: 'Pay with any Solana token',
+      user: currentUser(req),
+      active: 'solana-tokens',
+      network,
+      mints,
+      catalog,
+      loadError,
+      flash: takeFlash(req),
+    });
+  });
+
+  router.get('/solana-tokens.json', async (req, res) => {
+    const network = req.query.network === 'devnet' ? 'devnet' : 'mainnet';
+    const mints = typeof req.query.mints === 'string' ? req.query.mints.trim() : '';
+    try {
+      const r = await infra.payvSolanaCatalog({ network, mints: mints || undefined });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // Scan the connected Solana wallet's SOL & SPL balances and score via CoinGecko.
+  router.post('/merchant/pay/:id/solana/tokens', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const walletAddress = String(req.body.wallet_address || '').trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(walletAddress)) {
+      return res.status(400).json({ ok: false, message: 'Connect a Solana wallet first.' });
+    }
+    const network = req.body.network === 'devnet' ? 'devnet' : 'mainnet';
+    const amountUsdcAtomic = req.body.amount_usdc_atomic || undefined;
+    try {
+      const r = await infra.payvSolanaWalletTokens({ walletAddress, network, amountUsdcAtomic });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // Live CoinGecko-guarded Jupiter ExactOut quote for paying PAYV in any Solana token.
+  router.post('/merchant/pay/:id/solana/convert-quote', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const inputMint = String(req.body.input_mint || '').trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(inputMint)) {
+      return res.status(400).json({ ok: false, message: 'Pick a valid Solana token mint.' });
+    }
+    const network = req.body.network === 'devnet' ? 'devnet' : 'mainnet';
+    const inputDecimals = Number.isInteger(req.body.input_decimals) ? req.body.input_decimals : undefined;
+    const amountUsdcAtomic = req.body.amount_usdc_atomic || undefined;
+    const slippageBps = Number.isInteger(req.body.slippage_bps) ? req.body.slippage_bps : undefined;
+    try {
+      const r = await infra.payvSolanaConvertQuote({ inputMint, inputDecimals, amountUsdcAtomic, network, slippageBps });
+      if (!r.ok) {
+        return res.status(r.status || 400).json({
+          ok: false,
+          code: r.code,
+          message: messageFor(r),
+          details: r.body?.details || null,
+        });
+      }
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // Build unsigned serialized Solana swap transaction via Jupiter before x402 settlement.
+  router.post('/merchant/pay/:id/solana/swap-tx', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const userPublicKey = String(req.body.user_public_key || '').trim();
+    const jupiterQuote = req.body.jupiter_quote;
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(userPublicKey) || !jupiterQuote || typeof jupiterQuote !== 'object') {
+      return res.status(400).json({ ok: false, message: 'Refresh your swap quote before signing.' });
+    }
+    try {
+      const r = await infra.payvSolanaSwapTx({ userPublicKey, jupiterQuote });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // Server-side Solana RPC helpers (via INFRA) so browsers never hit 403/rate-limited public mainnet RPCs.
+  router.get('/merchant/pay/:id/solana/blockhash', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const network = req.query.network === 'devnet' ? 'devnet' : 'mainnet';
+    try {
+      const r = await infra.payvSolanaBlockhash({ network });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  router.post('/merchant/pay/:id/solana/send-tx', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const signedTransaction = String(req.body.signed_transaction || '').trim();
+    const network = req.body.network === 'devnet' ? 'devnet' : 'mainnet';
+    if (!signedTransaction || signedTransaction.length > 8192) {
+      return res.status(400).json({ ok: false, message: 'Signed Solana transaction is missing or invalid.' });
+    }
+    try {
+      const r = await infra.payvSolanaSendTx({ signedTransaction, network });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  router.post('/merchant/pay/:id/solana/tx-status', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const signature = String(req.body.signature || '').trim();
+    const network = req.body.network === 'devnet' ? 'devnet' : 'mainnet';
+    if (!/^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(signature)) {
+      return res.status(400).json({ ok: false, message: 'Invalid Solana transaction signature.' });
+    }
+    try {
+      const r = await infra.payvSolanaTxStatus({ signature, network });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  // ── Base Multi-Token Live Conversion (CoinGecko + 0x Swap API v2) ────────
+  router.get('/base-tokens', async (req, res) => {
+    const network = req.query.network === 'sepolia' ? 'sepolia' : 'mainnet';
+    const tokens = typeof req.query.tokens === 'string' ? req.query.tokens.trim() : '';
+    let catalog = null;
+    let loadError = null;
+    try {
+      const r = await infra.payvBaseCatalog({ network, tokens: tokens || undefined });
+      if (r.ok && r.data) {
+        catalog = r.data;
+      } else {
+        loadError = messageFor(r, 'Could not load live CoinGecko Base token rates right now.');
+      }
+    } catch (err) {
+      loadError = messageFor(err);
+    }
+    res.render('base-tokens', {
+      title: 'Pay with any Base token',
+      user: currentUser(req),
+      active: 'base-tokens',
+      network,
+      tokens,
+      catalog,
+      loadError,
+      flash: takeFlash(req),
+    });
+  });
+
+  router.get('/base-tokens.json', async (req, res) => {
+    const network = req.query.network === 'sepolia' ? 'sepolia' : 'mainnet';
+    const tokens = typeof req.query.tokens === 'string' ? req.query.tokens.trim() : '';
+    try {
+      const r = await infra.payvBaseCatalog({ network, tokens: tokens || undefined });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  router.post('/merchant/pay/:id/base/tokens', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const walletAddress = String(req.body.wallet_address || '').trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(walletAddress)) {
+      return res.status(400).json({ ok: false, message: 'Connect an EVM wallet on Base first.' });
+    }
+    const network = req.body.network === 'sepolia' ? 'sepolia' : 'mainnet';
+    const amountUsdcAtomic = req.body.amount_usdc_atomic || undefined;
+    const extraTokens = Array.isArray(req.body.extra_tokens) ? req.body.extra_tokens.slice(0, 10) : undefined;
+    try {
+      const r = await infra.payvBaseWalletTokens({ walletAddress, network, amountUsdcAtomic, extraTokens });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  router.post('/merchant/pay/:id/base/convert-quote', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const inputToken = String(req.body.input_token || '').trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(inputToken)) {
+      return res.status(400).json({ ok: false, message: 'Pick a valid Base token address.' });
+    }
+    const taker = req.body.taker ? String(req.body.taker).trim() : undefined;
+    if (taker && !/^0x[0-9a-fA-F]{40}$/.test(taker)) {
+      return res.status(400).json({ ok: false, message: 'Invalid Base wallet address.' });
+    }
+    const network = req.body.network === 'sepolia' ? 'sepolia' : 'mainnet';
+    const inputDecimals = Number.isInteger(req.body.input_decimals) ? req.body.input_decimals : undefined;
+    const amountUsdcAtomic = req.body.amount_usdc_atomic || undefined;
+    const slippageBps = Number.isInteger(req.body.slippage_bps) ? req.body.slippage_bps : undefined;
+    try {
+      const r = await infra.payvBaseConvertQuote({ inputToken, inputDecimals, taker, amountUsdcAtomic, network, slippageBps });
+      if (!r.ok) {
+        return res.status(r.status || 400).json({
+          ok: false,
+          code: r.code,
+          message: messageFor(r),
+          details: r.body?.details || null,
+        });
+      }
+      res.json({ ok: true, ...r.data });
+    } catch (err) {
+      res.status(503).json({ ok: false, message: messageFor(err) });
+    }
+  });
+
+  router.post('/merchant/pay/:id/base/tx-status', requireUser, async (req, res) => {
+    const check = loadCheck(req, res);
+    if (!check) return;
+    const txHash = String(req.body.tx_hash || '').trim();
+    const network = req.body.network === 'sepolia' ? 'sepolia' : 'mainnet';
+    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      return res.status(400).json({ ok: false, message: 'Invalid Base transaction hash.' });
+    }
+    try {
+      const r = await infra.payvBaseTxStatus({ txHash, network });
+      if (!r.ok) return res.status(r.status || 400).json({ ok: false, code: r.code, message: messageFor(r) });
+      res.json({ ok: true, ...r.data });
     } catch (err) {
       res.status(503).json({ ok: false, message: messageFor(err) });
     }
