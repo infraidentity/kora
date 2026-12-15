@@ -12,7 +12,7 @@
 
 ### 1. Try it live (2 minutes, nothing to install)
 
-1. Open **https://korra-peer-app.up.railway.app**.
+1. Open **https://kora.infraidentity.com**.
 2. Tap **Continue with INFRA** and create an INFRA account (free).
 3. Verify your identity when INFRA asks. INFRA is in testing, so the ID check
    runs in test mode: don't use a real ID, use the test options shown on
@@ -54,10 +54,39 @@ first time you also sign a short message (not a payment) to link that wallet
 to your INFRA account.
 
 Without paying anything you can still see the live token board at
-**https://korra-peer-app.up.railway.app/solana-tokens**, which lists the
+**https://kora.infraidentity.com/solana-tokens**, which lists the
 Solana tokens INFRA accepts, priced by CoinGecko, and lets you paste any token
 address to see whether it passes the checks above. Payments on Base aren't
 open on the hosted Kora yet; use a Solana wallet.
+
+### How CoinGecko API is used
+
+On the payment page and the public token board (`/solana-tokens`), CoinGecko:
+
+- prices every token in the payer's wallet, including long-tail tokens;
+- decides which tokens can be used: a token needs at least $50,000 of pool
+  liquidity and $10,000 traded in the last 24 hours;
+- checks the swap price independently: a Jupiter quote more than 2.5% away from
+  CoinGecko's price is refused.
+
+### How Solana is used
+
+- The payer connects Phantom or Solflare. Their SOL, SPL and Token-2022
+  balances are read over Solana RPC.
+- Jupiter swaps the chosen token into exactly the USDC owed. The payer signs it
+  in their own wallet.
+- The 0.95 USDC is then paid with x402 v2 on Solana mainnet, settled by PayAI.
+
+The pricing, risk checks, swaps and settlement run in
+**[PayV Engine](https://github.com/infraidentity/payv-engine)**, the engine
+behind Pay-As-You-Verify on INFRA. Kora calls it through INFRA's API.
+
+### Built from 1 December 2026
+
+Kora already had INFRA sign-in, verification and USDC payments. Added from
+1 December: CoinGecko pricing and risk checks, paying with any Solana token
+through Jupiter, paying with Base tokens through 0x, the public token board,
+and PayV Engine as its own package.
 
 ### 2. Run your own copy (about 15 minutes)
 
@@ -222,3 +251,11 @@ client/views          pages (EJS)
 client/public         kora.css, payv.js (wallet signing)
 scripts/              register-webhooks.js
 ```
+
+## Licence
+
+Kora is source-available under the [Business Source License 1.1](LICENSE).
+You can read it, run it, change it and test with it, and you can use it in
+production inside your own app when that app uses INFRA's services. You can't
+offer it to others as a hosted or embedded identity, verification or payment
+service. It becomes Apache 2.0 on 15 December 2030.
