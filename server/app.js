@@ -61,7 +61,7 @@ function createApp({ infra } = {}) {
 
   app.use(parseCookies);
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
-  app.use(express.json({ limit: '20kb' }));
+  app.use(express.json({ limit: '100kb' }));
   app.use(session({
     name: 'kora.sid',
     secret: config.sessionSecret,

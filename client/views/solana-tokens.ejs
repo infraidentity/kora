@@ -1,0 +1,156 @@
+<%- include('partials/head') %>
+
+<div class="page-head">
+  <div>
+    <span class="pill brand">Solana × CoinGecko API · INFRA PAY-V</span>
+    <h1 style="margin-top:8px">Pay for identity verification with any Solana token</h1>
+    <p>INFRA PAY-V settles merchant verification in <strong>$<%= catalog ? catalog.fee_usdc_display : '0.95' %> USDC</strong> via gasless x402 v2. On Solana, Kora scans your wallet and converts <strong>SOL, stablecoins, or qualifying long-tail SPL tokens</strong> into exact USDC via Jupiter ExactOut — guarded in real time by <strong>CoinGecko spot prices, DEX pool liquidity, and spread checks</strong>.</p>
+  </div>
+  <div class="row">
+    <a class="btn <%= network === 'mainnet' ? 'primary' : '' %> small" href="/solana-tokens?network=mainnet<%= mints ? '&mints=' + encodeURIComponent(mints) : '' %>">Solana Mainnet</a>
+    <a class="btn <%= network === 'devnet' ? 'primary' : '' %> small" href="/solana-tokens?network=devnet<%= mints ? '&mints=' + encodeURIComponent(mints) : '' %>">Solana Devnet</a>
+    <% if (user) { %>
+      <a class="btn small" href="/merchant">Try at checkout →</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (loadError) { %>
+  <div class="notice warn"><%= loadError %></div>
+<% } %>
+
+<% if (catalog) { %>
+  <div class="sol-kpi-grid">
+    <div class="sol-kpi">
+      <div class="k-label">PAY-V Settlement Fee</div>
+      <div class="k-val"><%= catalog.fee_usdc_display %> USDC</div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Accepted + Long-Tail</div>
+      <div class="k-val"><%= (catalog.summary.direct || 0) + (catalog.summary.accepted || 0) + (catalog.summary.long_tail || 0) %> / <%= catalog.summary.total %></div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Min Pool Liquidity Gate</div>
+      <div class="k-val">$<%= Number(catalog.risk_policy.min_liquidity_usd).toLocaleString('en-US') %></div>
+    </div>
+    <div class="sol-kpi">
+      <div class="k-label">Max Spot Spread Guard</div>
+      <div class="k-val"><%= catalog.risk_policy.max_spread_pct %>%</div>
+    </div>
+  </div>
+<% } %>
+
+<section class="card stack" style="margin-bottom:16px">
+  <div class="spread">
+    <div>
+      <h2>Test any long-tail Solana SPL mint live</h2>
+      <p class="subtle">Paste any Solana token mint address below. INFRA queries CoinGecko Onchain Solana pool reserves, 24h DEX volume, and spot price to classify whether it passes safety gates for PAY-V conversion.</p>
+    </div>
+  </div>
+  <form method="get" action="/solana-tokens" class="row" id="mint-check-form">
+    <input type="hidden" name="network" value="<%= network %>">
+    <input name="mints" value="<%= mints %>" placeholder="Paste any Solana SPL mint address (e.g. 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU)" style="flex:1;min-width:260px" aria-label="Solana SPL mint address">
+    <button class="btn primary" type="submit">Inspect via CoinGecko</button>
+    <% if (mints) { %>
+      <a class="btn" href="/solana-tokens?network=<%= network %>">Clear</a>
+    <% } %>
+  </form>
+</section>
+
+<section class="card">
+  <div class="spread" style="margin-bottom:12px">
+    <div>
+      <h2>Live CoinGecko Solana conversion board</h2>
+      <p class="subtle">Real-time USD spot prices, 24h changes, Solana DEX pool reserves, and exact estimated input for a <%= catalog ? catalog.fee_usdc_display : '0.95' %> USDC verification.</p>
+    </div>
+    <span class="subtle">Data powered by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko API</a></span>
+  </div>
+
+  <% if (catalog && catalog.tokens && catalog.tokens.length) { %>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Token</th>
+            <th>CoinGecko USD</th>
+            <th>24h</th>
+            <th>Pool Liquidity</th>
+            <th>24h Volume</th>
+            <th>Est. for <%= catalog.fee_usdc_display %> USDC</th>
+            <th>PAY-V Risk Gate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% catalog.tokens.forEach(function (t) {
+               const fmtUsd = (n) => {
+                 if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+                 const v = Number(n);
+                 if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+                 if (v >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+                 if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'k';
+                 return '$' + v.toFixed(2);
+               };
+               const fmtPrice = (p) => {
+                 if (p === null || p === undefined || !Number.isFinite(Number(p))) return '—';
+                 const v = Number(p);
+                 if (v >= 1) return '$' + v.toFixed(4).replace(/\.?0+$/, '');
+                 if (v >= 0.001) return '$' + v.toFixed(6).replace(/\.?0+$/, '');
+                 return '$' + v.toPrecision(4);
+               };
+               const pillClass = t.status === 'direct' || t.status === 'accepted' ? 'ok' : (t.status === 'long_tail' ? 'brand' : 'bad');
+          %>
+            <tr>
+              <td>
+                <strong><%= t.symbol %></strong> <span class="muted"><%= t.name %></span>
+                <div class="mono subtle"><%= t.mint.slice(0, 6) %>…<%= t.mint.slice(-6) %></div>
+              </td>
+              <td class="mono"><%= fmtPrice(t.usd_price) %></td>
+              <td>
+                <% if (t.change_24h_pct !== null && t.change_24h_pct !== undefined) { %>
+                  <span class="<%= t.change_24h_pct >= 0 ? 'chg-up' : 'chg-down' %>"><%= t.change_24h_pct >= 0 ? '+' : '' %><%= Number(t.change_24h_pct).toFixed(2) %>%</span>
+                <% } else { %>
+                  <span class="subtle">—</span>
+                <% } %>
+              </td>
+              <td class="mono"><%= fmtUsd(t.liquidity_usd) %></td>
+              <td class="mono"><%= fmtUsd(t.volume_24h_usd) %></td>
+              <td class="mono">
+                <% if (t.estimated_input_display) { %>
+                  <strong><%= t.estimated_input_display %> <%= t.symbol %></strong>
+                <% } else { %>
+                  —
+                <% } %>
+              </td>
+              <td>
+                <span class="pill <%= pillClass %>"><%= t.tier_label %></span>
+                <div class="subtle" style="margin-top:4px;max-width:260px"><%= t.reason %></div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } else if (!loadError) { %>
+    <p class="muted">No Solana tokens returned.</p>
+  <% } %>
+</section>
+
+<section class="card stack" style="margin-top:16px">
+  <h2>How the 2-step Solana conversion protects payers</h2>
+  <div class="grid three">
+    <div>
+      <h3>1. CoinGecko Risk &amp; Spot Gate</h3>
+      <p class="subtle">Before quoting any swap, INFRA checks CoinGecko Solana DEX pool liquidity (≥ $<%= catalog ? Number(catalog.risk_policy.min_liquidity_usd).toLocaleString('en-US') : '50,000' %>), 24h volume (≥ $<%= catalog ? Number(catalog.risk_policy.min_volume_24h_usd).toLocaleString('en-US') : '10,000' %>), and independent spot price.</p>
+    </div>
+    <div>
+      <h3>2. Jupiter ExactOut + Spread Guard</h3>
+      <p class="subtle">Jupiter routes the exact input needed to produce exactly <%= catalog ? catalog.fee_usdc_display : '0.95' %> USDC. If the DEX quote deviates more than <%= catalog ? catalog.risk_policy.max_spread_pct : '2.5' %>% from CoinGecko spot, INFRA blocks it automatically.</p>
+    </div>
+    <div>
+      <h3>3. Gasless x402 v2 Settlement</h3>
+      <p class="subtle">Once USDC lands in your wallet (~1s on Solana), your wallet signs the gasless PayAI x402 verification payment — keeping INFRA's strict payer-link and audit guarantees intact.</p>
+    </div>
+  </div>
+</section>
+
+<%- include('partials/foot') %>

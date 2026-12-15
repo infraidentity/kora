@@ -174,6 +174,82 @@ function createInfraClient({ http = axios, log = () => {} } = {}) {
       call('payv', 'get', api(`/payv/wallet-links/${encodeURIComponent(challengeId)}?payment_request_id=${encodeURIComponent(paymentRequestId)}`), {
         headers: payvAuth(),
       }),
+    payvSolanaCatalog: ({ network = 'mainnet', mints } = {}) => {
+      const qs = new URLSearchParams({ network });
+      if (mints) qs.set('mints', mints);
+      return call('payv', 'get', api(`/payv/solana/tokens?${qs.toString()}`));
+    },
+    payvSolanaWalletTokens: ({ walletAddress, network, amountUsdcAtomic }) =>
+      call('payv', 'post', api('/payv/solana/tokens'), {
+        data: {
+          wallet_address: walletAddress,
+          ...(network ? { network } : {}),
+          ...(amountUsdcAtomic ? { amount_usdc_atomic: String(amountUsdcAtomic) } : {}),
+        },
+        headers: payvAuth(),
+      }),
+    payvSolanaConvertQuote: ({ inputMint, inputDecimals, amountUsdcAtomic, network, slippageBps }) =>
+      call('payv', 'post', api('/payv/solana/convert-quote'), {
+        data: {
+          input_mint: inputMint,
+          ...(Number.isInteger(inputDecimals) ? { input_decimals: inputDecimals } : {}),
+          ...(amountUsdcAtomic ? { amount_usdc_atomic: String(amountUsdcAtomic) } : {}),
+          ...(network ? { network } : {}),
+          ...(slippageBps ? { slippage_bps: slippageBps } : {}),
+        },
+        headers: payvAuth(),
+      }),
+    payvSolanaSwapTx: ({ userPublicKey, jupiterQuote }) =>
+      call('payv', 'post', api('/payv/solana/swap-tx'), {
+        data: { user_public_key: userPublicKey, jupiter_quote: jupiterQuote },
+        headers: payvAuth(),
+      }),
+    payvSolanaBlockhash: ({ network = 'mainnet' } = {}) =>
+      call('payv', 'get', api(`/payv/solana/blockhash?network=${encodeURIComponent(network)}`), {
+        headers: payvAuth(),
+      }),
+    payvSolanaSendTx: ({ signedTransaction, network = 'mainnet' }) =>
+      call('payv', 'post', api('/payv/solana/send-tx'), {
+        data: { signed_transaction: signedTransaction, network },
+        headers: payvAuth(),
+      }),
+    payvSolanaTxStatus: ({ signature, network = 'mainnet' }) =>
+      call('payv', 'post', api('/payv/solana/tx-status'), {
+        data: { signature, network },
+        headers: payvAuth(),
+      }),
+    payvBaseCatalog: ({ network = 'mainnet', tokens } = {}) => {
+      const qs = new URLSearchParams({ network });
+      if (tokens) qs.set('tokens', tokens);
+      return call('payv', 'get', api(`/payv/base/tokens?${qs.toString()}`));
+    },
+    payvBaseWalletTokens: ({ walletAddress, network = 'mainnet', amountUsdcAtomic, extraTokens } = {}) =>
+      call('payv', 'post', api('/payv/base/tokens'), {
+        data: {
+          wallet_address: walletAddress,
+          network,
+          ...(amountUsdcAtomic ? { amount_usdc_atomic: String(amountUsdcAtomic) } : {}),
+          ...(Array.isArray(extraTokens) && extraTokens.length ? { extra_tokens: extraTokens } : {}),
+        },
+        headers: payvAuth(),
+      }),
+    payvBaseConvertQuote: ({ inputToken, inputDecimals, taker, amountUsdcAtomic, network = 'mainnet', slippageBps } = {}) =>
+      call('payv', 'post', api('/payv/base/convert-quote'), {
+        data: {
+          input_token: inputToken,
+          ...(Number.isInteger(inputDecimals) ? { input_decimals: inputDecimals } : {}),
+          ...(taker ? { taker } : {}),
+          ...(amountUsdcAtomic ? { amount_usdc_atomic: String(amountUsdcAtomic) } : {}),
+          network,
+          ...(Number.isInteger(slippageBps) ? { slippage_bps: slippageBps } : {}),
+        },
+        headers: payvAuth(),
+      }),
+    payvBaseTxStatus: ({ txHash, network = 'mainnet' }) =>
+      call('payv', 'post', api('/payv/base/tx-status'), {
+        data: { tx_hash: txHash, network },
+        headers: payvAuth(),
+      }),
   };
 }
 

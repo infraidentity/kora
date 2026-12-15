@@ -4,12 +4,12 @@
 <div class="page-head">
   <div>
     <h1>Pay for your merchant badge</h1>
-    <p>Connect the wallet you'll pay from. INFRA checks it and gives a price for that wallet. Then your wallet signs a one-off USDC payment on Base. You only sign; you don't pay gas, and INFRA takes the payment only after your verification is ready.</p>
+    <p>Connect the wallet you'll pay from. INFRA checks it and gives a price for that wallet. Pay with default stablecoins (USDC / USDT on Base or Solana, USDG on Robinhood Chain), or convert ETH / Base ERC-20 tokens (via CoinGecko + 0x v2) and SOL / SPL tokens (via CoinGecko + Jupiter) live into USDC before gasless x402 settlement.</p>
   </div>
 </div>
 
 <div class="grid two">
-  <section class="card stack" id="payv" data-base-url="/merchant/pay/<%= check.id %>">
+  <section class="card stack" id="payv" data-base-url="/merchant/pay/<%= check.id %>" data-reown-project-id="<%= reownProjectId || '' %>">
     <% if (check.status === 'paid') { %>
       <div class="notice ok">Paid. Your merchant badge is active.</div>
     <% } else { %>
@@ -22,13 +22,30 @@
         </li>
         <li id="step-link" hidden>
           <h3>Link this wallet to your INFRA account</h3>
-          <p class="muted">Kora requires merchants to pay from their own wallet. Sign a short message (not a payment), then approve the link in the INFRA app. You haven't been asked to pay anything yet.</p>
+          <p class="muted">Kora requires merchants to pay from their own wallet. Sign a short message (not a payment), then approve with one tap in INFRA (a tab opens and closes itself). You haven't been asked to pay anything yet.</p>
           <button class="btn small" id="link" type="button" style="margin-top:8px">Sign link message</button>
+          <a class="btn small primary" id="approve-in-infra" href="#" target="_blank" hidden style="margin-top:8px">Approve in INFRA</a>
         </li>
         <li id="step-pay">
           <h3>Sign the payment</h3>
           <p class="muted" id="price-line">The price appears once your wallet is connected.</p>
-          <button class="btn primary small" id="pay" type="button" disabled style="margin-top:8px">Sign and pay</button>
+          <div id="network-choice" hidden></div>
+          <div id="solana-token-panel" class="sol-panel" hidden>
+            <div class="sol-panel-head">
+              <div>
+                <strong id="sol-panel-title">Pay with any Solana token</strong>
+                <div class="subtle" id="sol-panel-subtitle">Scanning wallet balances &amp; live CoinGecko liquidity…</div>
+              </div>
+              <button class="btn small" id="sol-refresh-tokens" type="button">Refresh rates</button>
+            </div>
+            <div id="sol-token-list" class="sol-token-list"></div>
+            <div id="sol-quote-box" class="sol-quote-box" hidden></div>
+            <div class="sol-attr">
+              <span>Live pricing &amp; long-tail liquidity risk powered by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko API</a></span>
+              <a id="sol-board-link" href="/solana-tokens" target="_blank" rel="noopener">Full Solana token board →</a>
+            </div>
+          </div>
+          <button class="btn primary small" id="pay" type="button" disabled style="margin-top:10px">Sign and pay</button>
         </li>
       </ol>
     <% } %>
@@ -38,15 +55,16 @@
     <div class="card-head"><span class="card-icon"><%- icon('file') %></span><div><h2>Before you sign</h2><span class="subtle">Check these in your wallet too</span></div></div>
     <dl class="facts">
       <dt>Amount</dt><dd id="fact-amount">—</dd>
+      <dt>Paying with</dt><dd id="fact-pay-asset">—</dd>
       <dt>Network</dt><dd id="fact-network">—</dd>
       <dt>Paid to</dt><dd class="mono" id="fact-payto">—</dd>
       <dt>Kora receives</dt><dd>Your name, country and INFRA verification status</dd>
     </dl>
     <p class="subtle">Check the "To" address in your wallet matches <strong>Paid to</strong> above, and INFRA's published address in INFRA Accounts. Never sign a payment to any other address.</p>
-    <p class="subtle">Need test USDC on Base Sepolia? It's free from <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a>.</p>
+    <p class="subtle">Need test USDC on Base Sepolia or Solana Devnet? It's free from <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a>.</p>
   </section>
 </div>
 
-<% if (check.status !== 'paid') { %><script src="/payv.js"></script><% } %>
+<% if (check.status !== 'paid') { %><% if (reownProjectId) { %><script src="/vendor/walletconnect-ethereum-provider-2.23.0.js"></script><% } %><script src="/vendor/solana-web3-1.98.4.js"></script><script src="/payv.js"></script><% } %>
 
 <%- include('partials/foot') %>

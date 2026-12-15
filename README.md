@@ -130,14 +130,10 @@ records the merchant's consent without counting toward the plan.
   Each prints every step (signed by INFRA, issued to this app, not expired,
   live or test, every fact signed) and ends with VALID or NOT VALID.
 - **Merchant badge**: needs a verified INFRA account (a sandbox user if Kora
-  runs on test keys), a wallet such as MetaMask with test USDC on Base Sepolia
-  (free from faucet.circle.com), and a Connect code from that account. Until
-  INFRA opens live payments, the fee is paid in test USDC: no real money.
-  Kora quotes the fee (402), your wallet signs an EIP-3009 authorization
-  (`client/public/payv.js`, no gas), and Kora retries with the payment in the
-  `PAYMENT-SIGNATURE` header (x402 version 2). The payment echoes INFRA's
-  quote, including its Base builder code, so the settled payment on Base is
-  credited to INFRA.
+  runs on test keys), a wallet such as MetaMask (Base / Robinhood Chain) or Phantom/Solflare (Solana), and a Connect code from that account.
+  Kora quotes the fee (402), your wallet signs an x402 version 2 payment (`client/public/payv.js`, no gas), and Kora retries with the payment in the
+  `PAYMENT-SIGNATURE` header.
+- **Pay with any Solana token (CoinGecko API + Jupiter ExactOut)**: open `/solana-tokens` (public, no login required) to view live CoinGecko spot prices, 24h changes, Solana DEX pool liquidity, and long-tail SPL risk gates — or paste any Solana SPL mint address to test whether it passes INFRA's `$50k` pool liquidity and `2.5%` spread guardrails. On `/merchant/pay/:id`, connecting a Solana wallet automatically scans held SOL and SPL tokens via INFRA + CoinGecko, quotes an ExactOut Jupiter swap into exact `0.95 USDC`, and executes the 2-step swap → gasless x402 settlement. Set `COINGECKO_API_KEY` on `api_server` (supports CoinGecko Analyst/Pro and Demo keys via `COINGECKO_API_TIER=auto`).
 - **Deletion**: remove Kora in INFRA Accounts → Connected apps. The
   `consent_revoked` webhook deletes the trader and ends their session.
 
