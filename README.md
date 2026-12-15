@@ -1,8 +1,12 @@
 # Kora: an example app built on INFRA
 
-> **Demo app. No real dollars or USDC are traded.** Kora exists to show how an
-> app uses [INFRA](https://infraidentity.com) for sign-in, verified details,
-> proofs, live updates and data deletion. Copy whatever helps you.
+> **Demo app.** Trades are simulated: no dollars or USDC change hands in a
+> trade. The one real payment is the optional **merchant badge** on the hosted
+> Kora: 0.95 USDC on Solana, paid from your own wallet (see
+> [Pay with any Solana token](#pay-with-any-solana-token)). Kora exists to show
+> how an app uses [INFRA](https://infraidentity.com) for sign-in, verified
+> details, proofs, payments, live updates and data deletion. Copy whatever
+> helps you.
 
 ## Start here
 
@@ -15,8 +19,45 @@
    screen.
 4. Watch Kora react by itself: your trading limit goes up, your verified name
    shows on trades, and each trade gets an INFRA proof.
-5. To see your data deleted, remove Kora in INFRA Accounts → Connected apps.
+5. Optional, real money: get the merchant badge by paying with any Solana
+   token. See [Pay with any Solana token](#pay-with-any-solana-token).
+6. To see your data deleted, remove Kora in INFRA Accounts → Connected apps.
    Kora deletes what it holds about you and signs you out.
+
+### Pay with any Solana token
+
+The merchant badge costs **0.95 USDC**. On the hosted Kora it is a real
+payment on **Solana mainnet**, and you can pay it with almost any token in your
+wallet, not just USDC:
+
+1. Sign in and verify (steps 1 to 3 above), then open **Merchant badge** and
+   start the badge. INFRA asks you to approve it with your Connect code.
+2. On the payment page press **Connect wallet** and pick **Phantom** or
+   **Solflare** (a Solana wallet).
+3. Kora shows every token in that wallet, priced live by the
+   **CoinGecko API**: price, 24-hour change, pool liquidity and trading volume.
+   Tokens that are too thin to swap safely are shown but can't be picked
+   (INFRA's rules: at least $50,000 of pool liquidity, $10,000 traded in 24
+   hours, and a swap price within 2.5% of CoinGecko's price).
+4. Pick a token. Kora shows the **Jupiter** swap that turns it into exactly
+   0.95 USDC: how much of your token it takes, CoinGecko's price, how far the
+   swap price is from it (the spread) and the most slippage allowed.
+5. Sign twice in your wallet: first the swap (this one costs a small Solana
+   network fee in SOL), then the 0.95 USDC payment itself (no fee: INFRA's
+   payment service pays it). Paying with USDC directly skips the swap.
+6. The badge turns on, and the payment's transaction id appears on the
+   Merchant badge page (look it up on [Solscan](https://solscan.io)).
+
+You need a few dollars of SOL or any listed token, plus a little SOL for the
+swap fee. Kora requires merchants to pay from **their own** wallet, so the
+first time you also sign a short message (not a payment) to link that wallet
+to your INFRA account.
+
+Without paying anything you can still see the live token board at
+**https://korra-peer-app.up.railway.app/solana-tokens**, which lists the
+Solana tokens INFRA accepts, priced by CoinGecko, and lets you paste any token
+address to see whether it passes the checks above. Payments on Base aren't
+open on the hosted Kora yet; use a Solana wallet.
 
 ### 2. Run your own copy (about 15 minutes)
 
@@ -90,9 +131,12 @@ records the merchant's consent without counting toward the plan.
    - Put its client id and secret in `CLIENT_ID` / `CLIENT_SECRET`.
 3. On the portal's **Billing** page, turn on **Pay-As-You-Verify** for the
    same app (the merchant badge uses it). Leave `PAYV_CLIENT_ID` /
-   `PAYV_CLIENT_SECRET` empty to use `CLIENT_ID` / `CLIENT_SECRET`. Until
-   INFRA opens live PayV payments, every payment settles on Base Sepolia
-   with test USDC, whichever keys you use. Optional: turn on strict payer
+   `PAYV_CLIENT_SECRET` empty to use `CLIENT_ID` / `CLIENT_SECRET`. With test
+   keys every payment settles on a test network (Base Sepolia or Solana
+   Devnet) with free test USDC. Live keys pay for real only for apps INFRA
+   has opened live payments for; the others also settle on the test network.
+   Token swaps (CoinGecko + Jupiter) only exist on Solana mainnet, so on test
+   networks pay with test USDC directly. Optional: turn on strict payer
    mode (`payer_must_be_user`) to test wallet linking.
 4. Pick a `WEBHOOK_SECRET`, set `KORA_PUBLIC_URL`, and run
    `node scripts/register-webhooks.js <developer token>`. INFRA won't send
@@ -152,7 +196,7 @@ records the merchant's consent without counting toward the plan.
   runs on test keys), a wallet such as MetaMask (Base / Robinhood Chain) or Phantom/Solflare (Solana), and a Connect code from that account.
   Kora quotes the fee (402), your wallet signs an x402 version 2 payment (`client/public/payv.js`, no gas), and Kora retries with the payment in the
   `PAYMENT-SIGNATURE` header.
-- **Pay with any Solana token (CoinGecko API + Jupiter ExactOut)**: open `/solana-tokens` (public, no login required) to view live CoinGecko spot prices, 24h changes, Solana DEX pool liquidity, and long-tail SPL risk gates — or paste any Solana SPL mint address to test whether it passes INFRA's `$50k` pool liquidity and `2.5%` spread guardrails. On `/merchant/pay/:id`, connecting a Solana wallet automatically scans held SOL and SPL tokens via INFRA + CoinGecko, quotes an ExactOut Jupiter swap into exact `0.95 USDC`, and executes the 2-step swap → gasless x402 settlement. Set `COINGECKO_API_KEY` on `api_server` (supports CoinGecko Analyst/Pro and Demo keys via `COINGECKO_API_TIER=auto`).
+- **Pay with any Solana token (CoinGecko API + Jupiter ExactOut)**: open `/solana-tokens` (public, no login required) to view live CoinGecko spot prices, 24h changes, Solana DEX pool liquidity, and long-tail SPL risk gates — or paste any Solana SPL mint address to test whether it passes INFRA's `$50k` pool liquidity and `2.5%` spread guardrails. On `/merchant/pay/:id`, connecting a Solana wallet automatically scans held SOL and SPL tokens via INFRA + CoinGecko, quotes an ExactOut Jupiter swap into exact `0.95 USDC`, and executes the 2-step swap → gasless x402 settlement.
 - **Deletion**: remove Kora in INFRA Accounts → Connected apps. The
   `consent_revoked` webhook deletes the trader and ends their session.
 
