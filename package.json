@@ -25,7 +25,7 @@
     "jose": "^5.10.0"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "jest": "^30.5.2",
     "nodemon": "^3.0.1",
     "supertest": "^7.3.1"
   },
@@ -39,6 +39,8 @@
     "qs": "^6.17.1",
     "nodemon": {
       "minimatch": "^11.0.5"
-    }
+    },
+    "glob": "^15.0.5",
+    "minimatch": "^11.0.13"
   }
 }
