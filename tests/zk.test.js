@@ -2,6 +2,8 @@
 // check), facts not confirmed shown as such, and a copied proof refused.
 const db = require('../server/db');
 const { signedIn } = require('./helpers');
+const { fakeInfra } = require('./fake-infra');
+const resetProofs = () => require('../server/infra/proof-permissions')._reset();
 const { FACTS, PROOF_SCOPES } = require('../server/routes/zk');
 const config = require('../server/config');
 
@@ -14,12 +16,36 @@ const zk = (overrides = {}) => ({
   ...overrides,
 });
 
-beforeEach(() => db.db.exec('DELETE FROM sessions; DELETE FROM trades; DELETE FROM offers; DELETE FROM partner_checks; DELETE FROM merchant_checks; DELETE FROM users;'));
+beforeEach(() => { require('../server/infra/proof-permissions')._reset(); }); beforeEach(() => db.db.exec('DELETE FROM sessions; DELETE FROM trades; DELETE FROM offers; DELETE FROM partner_checks; DELETE FROM merchant_checks; DELETE FROM users;'));
 
-test('Kora asks for every proof permission at sign-in (not as optional)', () => {
-  expect(FACTS).toHaveLength(10);
-  for (const s of PROOF_SCOPES) expect(config.oauth.scopes.split(' ')).toContain(s);
+test('Kora asks for exactly the proofs its app picked in the developer portal', async () => {
+  const infra = fakeInfra();
+  infra.user.proofScopes = ['proof:age_over_18', 'proof:kyc_verified'];
+  const agent = require('supertest').agent(require('../server/app').createApp({ infra }));
+  const login = await agent.get('/login');
+  expect(infra.calls.some((c) => c.name === 'zkPermissions')).toBe(true);
+  expect(config.oauth.scopes).not.toMatch(/proof:/);
   expect(config.oauth.optionalScopes).not.toMatch(/proof:/);
+  expect(login.status).toBe(302);
+});
+
+test('only the picked proofs are proven', async () => {
+  const asked = [];
+  const { agent, infra } = await signedIn(zk({ zkProof: async (t, u, c, facts) => { asked.push(facts[0]); return zk().zkProof(t, u, c, facts); } }));
+  infra.user.proofScopes = ['proof:age_over_18', 'proof:resident_country'];
+  resetProofs(); // the sign-in already asked the portal; ask again with the new list
+  const res = await agent.post('/zk/demo').send({});
+  expect(asked.sort()).toEqual(['age_over_18', 'resident_country']);
+  expect(res.body.results.map((r) => r.fact).sort()).toEqual(['age_over_18', 'resident_country']);
+});
+
+test('no proofs picked in the portal: Kora says so instead of trying', async () => {
+  const { agent, infra } = await signedIn(zk());
+  infra.user.proofScopes = [];
+  resetProofs(); // the sign-in already asked the portal; ask again with the new list
+  const res = await agent.post('/zk/demo').send({});
+  expect(res.body).toMatchObject({ ok: false });
+  expect(res.body.message).toMatch(/developer portal/);
 });
 
 test('every fact is proven on its own and checked, and a copied proof is refused', async () => {

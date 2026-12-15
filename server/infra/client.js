@@ -65,13 +65,16 @@ function createInfraClient({ http = axios, log = () => {} } = {}) {
 
   return {
     // ── Sign in with INFRA (OAuth 2.0 + PKCE) ──────────────────────────────
-    authorizeUrl({ state, codeChallenge, optional = true }) {
+    authorizeUrl({ state, codeChallenge, optional = true, skip = [], extra = [] }) {
       const url = new URL(config.oauth.authUrl);
       url.search = new URLSearchParams({
         response_type: 'code',
         client_id: config.oauth.clientId,
         redirect_uri: config.oauth.redirectUri,
-        scope: [config.oauth.scopes, optional ? config.oauth.optionalScopes : ''].filter(Boolean).join(' '),
+        // Optional permissions, less any INFRA refused recently (skip).
+        // Optional permissions (plus the proofs the developer portal lists,
+        // `extra`), less any INFRA refused recently (skip).
+        scope: [config.oauth.scopes, optional ? [...config.oauth.optionalScopes.split(' '), ...extra].filter((s, i, a) => s && !skip.includes(s) && a.indexOf(s) === i).join(' ') : ''].filter(Boolean).join(' '),
         state,
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
@@ -120,6 +123,8 @@ function createInfraClient({ http = axios, log = () => {} } = {}) {
     zkChallenge: (token, userId) => call('main', 'post', api('/zk/challenges'), { data: { user_id: userId }, headers: bearer(token) }),
     zkProof: (token, userId, challengeId, facts) =>
       call('main', 'post', api('/zk/proofs'), { data: { user_id: userId, challenge_id: challengeId, facts }, headers: bearer(token) }),
+    // The proofs Kora's app picked in the developer portal (Basic client credentials).
+    zkPermissions: () => call('main', 'get', api('/zk/permissions'), { headers: mainAuth() }),
     zkVerify: ({ challenge, facts, now, proof, docType }) =>
       call('main', 'post', api('/zk/verify'), { data: { challenge, facts, now, proof, doc_type: docType }, headers: mainAuth() }),
 

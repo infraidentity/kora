@@ -439,3 +439,9 @@ footer.foot strong { color: var(--fg); font-family: var(--font-display); }
 .timeline p { font-weight: 550; }
 
 .danger-zone { border-color: color-mix(in srgb, var(--bad) 25%, var(--line)); }
+
+/* Wallet picker on the merchant payment page (several wallets installed). */
+.wallet-picker { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wallet-picker p { width: 100%; margin: 0; }
+.wallet-option { display: inline-flex; align-items: center; gap: 6px; }
+.wallet-option img { border-radius: 4px; }

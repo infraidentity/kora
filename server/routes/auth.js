@@ -17,7 +17,14 @@ const OAUTH_COOKIE = { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000, 
 module.exports = function authRoutes({ infra }) {
   const router = express.Router();
 
-  router.get('/login', (req, res) => {
+  // Optional permissions INFRA refused recently (not allowed for Kora's app):
+  // left out for a day. Only names from Kora's own optional list are kept.
+  // Proof permissions count as optional too (whatever the portal lists).
+  const optionalList = () => (config.oauth.optionalScopes || '').split(' ').filter(Boolean);
+  const isOptional = (s) => optionalList().includes(s) || /^proof:[a-z0-9_]+$/.test(s);
+  const refusedScopes = (req) => String(req.cookies.kora_refused_scopes || '').split(' ').filter(isOptional);
+
+  router.get('/login', async (req, res) => {
     const state = generateState();
     const verifier = generateCodeVerifier();
     const secure = config.isProduction;
@@ -25,7 +32,9 @@ module.exports = function authRoutes({ infra }) {
     res.cookie('kora_oauth_verifier', verifier, { ...OAUTH_COOKIE, secure });
     // Set after INFRA refused an optional permission Kora's app doesn't have yet.
     const optional = req.cookies.kora_no_optional_scopes !== '1';
-    res.redirect(infra.authorizeUrl({ state, codeChallenge: generateCodeChallenge(verifier), optional }));
+    // The proofs Kora's app picked in the developer portal.
+    const extra = await require('../infra/proof-permissions').proofScopes(infra);
+    res.redirect(infra.authorizeUrl({ state, codeChallenge: generateCodeChallenge(verifier), optional, skip: refusedScopes(req), extra }));
   });
 
   router.get('/callback', async (req, res, next) => {
@@ -33,6 +42,7 @@ module.exports = function authRoutes({ infra }) {
 
     try {
       const { code, state, error } = req.query;
+      const errorDescription = String(req.query.error_description || '');
       const storedState = req.cookies.kora_oauth_state;
       const verifier = req.cookies.kora_oauth_verifier;
       res.clearCookie('kora_oauth_state', { path: '/' });
@@ -41,9 +51,17 @@ module.exports = function authRoutes({ infra }) {
       if (error === 'access_denied') {
         return fail(400, "You chose not to share your INFRA details with Kora. You can sign in again any time.");
       }
-      // Kora's app on INFRA doesn't allow an optional permission (phone:read)
-      // yet: sign in again without it, for a day. Turn it on in the developer
-      // portal (Your app → permissions) to get the phone number.
+      // Kora's app on INFRA doesn't allow an optional permission yet. INFRA
+      // names it ("...not allowed to request scope 'proof:age_over_21'"):
+      // sign in again without just that one, for a day. Turn it on in the
+      // developer portal (Your app → permissions) to get it back.
+      const refused = error === 'invalid_scope' ? (/scope '([^']+)'/.exec(errorDescription) || [])[1] : null;
+      const skipped = refusedScopes(req);
+      if (refused && isOptional(refused) && !skipped.includes(refused)) {
+        res.cookie('kora_refused_scopes', [...skipped, refused].join(' '), { httpOnly: true, sameSite: 'lax', maxAge: 24 * 60 * 60 * 1000, path: '/', secure: config.isProduction });
+        return res.redirect('/login');
+      }
+      // INFRA didn't say which: leave all optional permissions out, for a day.
       if (error === 'invalid_scope' && config.oauth.optionalScopes && req.cookies.kora_no_optional_scopes !== '1') {
         res.cookie('kora_no_optional_scopes', '1', { httpOnly: true, sameSite: 'lax', maxAge: 24 * 60 * 60 * 1000, path: '/', secure: config.isProduction });
         return res.redirect('/login');

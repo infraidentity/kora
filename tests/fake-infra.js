@@ -9,6 +9,7 @@ const fail = (status, code, message, extra = {}) => ({
 
 function fakeInfra(overrides = {}) {
   const user = {
+    proofScopes: ['age_over_18', 'age_over_21', 'kyc_verified', 'unique_human', 'phone_verified', 'address_verified', 'watchlist_clear', 'resident_country', 'resident_state', 'postal_region'].map((f) => `proof:${f}`),
     id: '11111111-2222-3333-4444-555555555555',
     profile: { email: 'nina@example.com', first_name: 'Nina', last_name: 'Hart', country: 'US', username: 'nina', profile_url: 'https://infraidentity.com/@nina' },
     kyc: [{ kyc_level: 'level_1', status: 'verified', verified_at: '2026-05-01T10:00:00Z', provider: 'dojah' }],
@@ -23,13 +24,15 @@ function fakeInfra(overrides = {}) {
   const infra = {
     user,
     calls,
-    authorizeUrl: ({ state, codeChallenge, optional = true }) => `https://hydra.test/oauth2/auth?state=${state}&code_challenge=${codeChallenge}${optional ? '&optional=1' : ''}`,
+    authorizeUrl: ({ state, codeChallenge, optional = true, skip = [] }) => `https://hydra.test/oauth2/auth?state=${state}&code_challenge=${codeChallenge}${optional ? '&optional=1' : ''}${skip.length ? `&skip=${encodeURIComponent(skip.join(' '))}` : ''}`,
     exchangeCode: track('exchangeCode', () => ({ ok: true, status: 200, body: { access_token: 'at-1', refresh_token: 'rt-1', expires_in: 3600, scope: 'profile:read kyc:read claims:read documents:metadata' } })),
     refreshToken: track('refreshToken', () => ({ ok: true, status: 200, body: { access_token: 'at-2', expires_in: 3600 } })),
     me: track('me', () => ok({ userId: user.id, scope: 'profile:read kyc:read' })),
     profile: track('profile', () => ok({ user_id: user.id, ...user.profile })),
     kyc: track('kyc', () => (user.kyc.length ? ok({ user_id: user.id, kyc_records: user.kyc }) : fail(404, 'KYC_NOT_FOUND', 'No KYC profile found for user'))),
     claims: track('claims', () => ok({ user_id: user.id, claims: user.claims })),
+    // The proofs Kora's app picked in the developer portal (all ten unless a test says otherwise).
+    zkPermissions: track('zkPermissions', () => ok({ proof_scopes: user.proofScopes, facts: user.proofScopes.map((p) => p.replace('proof:', '')) })),
     // The number itself is trusted data (tests/trusted.test.js); here only the check.
     phone: track('phone', () => fail(404, 'NO_PHONE_NUMBER', 'No phone number')),
     phoneMatch: track('phoneMatch', (token, userId, number) => {

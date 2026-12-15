@@ -32,8 +32,13 @@ module.exports = function zkRoutes({ infra }) {
       const token = await accessToken(req, infra);
       if (!token) return res.status(401).json({ ok: false, message: 'Sign in with INFRA again to try this.' });
 
+      // Only the facts Kora's app picked in the developer portal.
+      const facts = (await require('../infra/proof-permissions').proofFacts(infra)).filter((f) => FACTS.includes(f));
+      if (!facts.length) {
+        return res.json({ ok: false, message: 'Kora\'s app hasn\'t picked any proofs in the INFRA developer portal yet.' });
+      }
       let copied = null; // the first proof, re-checked with another challenge
-      const results = await inBatches(FACTS, AT_ONCE, async (fact) => {
+      const results = await inBatches(facts, AT_ONCE, async (fact) => {
         const ch = await infra.zkChallenge(token, req.user.id);
         if (ch.status === 404) return { fact, status: 'off' };
         if (ch.code === 'INSUFFICIENT_SCOPE') return { fact, status: 'no_permission' };

@@ -32,7 +32,18 @@
     'eip155:84532': { chainId: 84532, name: 'Base Sepolia', rpc: 'https://sepolia.base.org', explorer: 'https://sepolia.basescan.org', usdc: { name: 'USDC', version: '2' } },
     'eip155:8453': { chainId: 8453, name: 'Base', rpc: 'https://mainnet.base.org', explorer: 'https://basescan.org', usdc: { name: 'USD Coin', version: '2' } },
   };
-  var eth = window.ethereum;
+  // Wallets announce themselves (EIP-6963), so several installed wallets
+  // don't fight over window.ethereum: the person picks one. Old wallets that
+  // don't announce are reached through window.ethereum.
+  var wallets = [];
+  window.addEventListener('eip6963:announceProvider', function (e) {
+    var d = e.detail || {};
+    if (!d.info || !d.provider || wallets.some(function (w) { return w.info.uuid === d.info.uuid; })) return;
+    wallets.push({ info: d.info, provider: d.provider });
+  });
+  window.dispatchEvent(new Event('eip6963:requestProvider'));
+  var picker = document.getElementById('wallet-picker');
+  var eth = null;   // the wallet the person chose
   var account = null;
   var req = null;   // INFRA's payment requirements for this wallet (accepts[0])
   var quote = null; // the rest of INFRA's quote: resource and extensions
@@ -63,11 +74,13 @@
   }
   function short(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
 
-  if (!eth) {
-    say("No wallet found. Open this page in your wallet's browser (MetaMask, Coinbase Wallet, Rainbow) or install a wallet extension.", 'warn');
-    connectBtn.disabled = true;
-    return;
-  }
+  // Wallets announce themselves a moment after the page loads. If none has
+  // by then, say so; the button stays on (the click looks again).
+  setTimeout(function () {
+    if (!wallets.length && !window.ethereum) {
+      say("No wallet found. Open this page in your wallet's browser (MetaMask, Coinbase Wallet, Rainbow) or install a wallet extension.", 'warn');
+    }
+  }, 500);
 
   function switchNetwork() {
     var chainHex = '0x' + net.chainId.toString(16);
@@ -121,7 +134,10 @@
   // switch to one of them, Kora follows: the price is bound to one wallet, so
   // it asks INFRA again for the new one. (Switching to an account you never
   // connected changes nothing here: the site can't see it.)
-  if (eth.on) {
+  var watched = [];
+  function watchAccounts() {
+    if (!eth || !eth.on || watched.indexOf(eth) !== -1) return;
+    watched.push(eth);
     eth.on('accountsChanged', function (accounts) {
       var next = accounts && accounts[0];
       if (!account || !next || next.toLowerCase() === account.toLowerCase()) return;
@@ -133,7 +149,40 @@
     });
   }
 
+  // Show the installed wallets as buttons. Names and icons come from the
+  // wallets themselves: set as text, and an icon only if it's an image.
+  function showPicker() {
+    picker.innerHTML = '';
+    var p = document.createElement('p');
+    p.className = 'subtle';
+    p.textContent = 'Choose the wallet you want to pay from:';
+    picker.appendChild(p);
+    wallets.forEach(function (w) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn small wallet-option';
+      if (typeof w.info.icon === 'string' && /^data:image\/(png|svg\+xml|jpeg|webp|gif);/.test(w.info.icon)) {
+        var img = document.createElement('img');
+        img.src = w.info.icon; img.alt = ''; img.width = 20; img.height = 20;
+        b.appendChild(img);
+      }
+      b.appendChild(document.createTextNode(' ' + String(w.info.name || 'Wallet').slice(0, 40)));
+      b.addEventListener('click', function () { picker.hidden = true; connectWith(w.provider); });
+      picker.appendChild(b);
+    });
+    picker.hidden = false;
+  }
+
   connectBtn.addEventListener('click', function () {
+    if (wallets.length > 1) return showPicker();
+    if (wallets.length === 1) return connectWith(wallets[0].provider);
+    if (window.ethereum) return connectWith(window.ethereum);
+    say('No wallet found in this browser. Install one (for example MetaMask, Coinbase Wallet or OKX Wallet) and reload this page.', 'error');
+  });
+
+  function connectWith(provider) {
+    eth = provider;
+    watchAccounts();
     busy(connectBtn, true, 'Connecting…');
     eth.request({ method: 'eth_requestAccounts' })
       .then(function (accounts) {
@@ -147,7 +196,7 @@
         busy(connectBtn, false, 'Connect wallet');
         say(walletError(err), 'error');
       });
-  });
+  }
 
   // Step 3: sign exactly what INFRA quoted.
   function signPayment() {

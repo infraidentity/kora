@@ -111,7 +111,7 @@ records the merchant's consent without counting toward the plan.
   test user in another browser: one posts an offer, the other takes it, and
   both share their codes on the trade.
 - **Prove it with INFRA (beta)**: on Your details, press "Prove my facts".
-  Kora tries every fact INFRA can prove, each on its own: a one-use challenge,
+  Kora proves the facts its app picked in the INFRA developer portal (it reads them from `GET /zk/permissions`, so the portal is the one place proofs are chosen), each on its own: a one-use challenge,
   INFRA proves the fact
   (zero-knowledge, about a second), and Kora checks the proof with its own
   client credentials. Kora never sees your birthday or ID. Each fact needs its

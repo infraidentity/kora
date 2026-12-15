@@ -29,12 +29,15 @@ const config = {
     clientId: env.CLIENT_ID || '',
     clientSecret: env.CLIENT_SECRET || '',
     redirectUri: env.REDIRECT_URI || 'http://localhost:3002/callback',
-    // The proof permissions are for "Prove it with INFRA" (one per fact; Kora tests them all).
-    scopes: env.SCOPES || 'profile:read kyc:read claims:read documents:metadata offline_access proof:age_over_18 proof:age_over_21 proof:kyc_verified proof:unique_human proof:phone_verified proof:address_verified proof:watchlist_clear proof:resident_country proof:resident_state proof:postal_region',
+    scopes: env.SCOPES || 'profile:read kyc:read claims:read documents:metadata offline_access',
     // Asked for too, but sign-in still works without them: if Kora's app on
     // INFRA doesn't allow one yet, Kora signs in again without it.
     // phone:match checks a number the trader types against the one INFRA has
     // (match or not, never the number). The number itself is trusted data.
+    // Proof permissions aren't listed here: Kora asks for the ones its app
+    // picked in the INFRA developer portal (infra/proof-permissions.js).
+    // Optional, so a permission INFRA refuses never stops sign-in: Kora drops
+    // only that one and asks again (routes/auth.js).
     optionalScopes: env.OPTIONAL_SCOPES ?? 'phone:match',
     authUrl: env.HYDRA_AUTH_URL || 'https://oauth.infraidentity.com/oauth2/auth',
     tokenUrl: env.HYDRA_TOKEN_URL || 'https://oauth.infraidentity.com/oauth2/token',
