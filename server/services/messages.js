@@ -33,7 +33,7 @@ const MESSAGES = {
   PAYMENT_REQUEST_CLOSED: 'This payment request is closed. Start again for a new one.',
   PAYMENT_ALREADY_CONSUMED: 'This payment was already used.',
   PAYMENT_REQUEST_NOT_FOUND: 'Kora could not find this payment request. Start again.',
-  PAYMENT_VERIFICATION_FAILED: 'The payment was not accepted. Check you have enough test USDC on Base Sepolia. Nothing was charged.',
+  PAYMENT_VERIFICATION_FAILED: 'The payment was not accepted. Check you have enough USDC in that wallet (test USDC on a test network). Nothing was charged.',
   PAYMENT_SETTLEMENT_FAILED: "The payment couldn't be completed. Nothing was charged and no data was shared.",
   DELIVERY_FAILED: "INFRA couldn't prepare your verification. Nothing was charged.",
   WALLET_LINK_FAILED: "The wallet couldn't be linked. Check you signed with the same wallet and try again.",
