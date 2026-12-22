@@ -1,8 +1,8 @@
 # Kora: an example app built on INFRA
 
 > **Demo app.** Trades are simulated: no dollars or USDC change hands in a
-> trade. The one real payment is the optional **merchant badge** on the hosted
-> Kora: 0.95 USDC on Solana, paid from your own wallet (see
+> trade. The optional **merchant badge** on the hosted Kora costs 0.95 USDC,
+> paid with free test USDC on a test network, so no real money moves (see
 > [Pay with any Solana token](#pay-with-any-solana-token)). Kora exists to show
 > how an app uses [INFRA](https://infraidentity.com) for sign-in, verified
 > details, proofs, payments, live updates and data deletion. Copy whatever
@@ -19,16 +19,19 @@
    screen.
 4. Watch Kora react by itself: your trading limit goes up, your verified name
    shows on trades, and each trade gets an INFRA proof.
-5. Optional, real money: get the merchant badge by paying with any Solana
-   token. See [Pay with any Solana token](#pay-with-any-solana-token).
+5. Optional: get the merchant badge with free test USDC (Solana Devnet or
+   Base Sepolia, free from https://faucet.circle.com). See
+   [Pay with any Solana token](#pay-with-any-solana-token).
 6. To see your data deleted, remove Kora in INFRA Accounts → Connected apps.
    Kora deletes what it holds about you and signs you out.
 
 ### Pay with any Solana token
 
-The merchant badge costs **0.95 USDC**. On the hosted Kora it is a real
-payment on **Solana mainnet**, and you can pay it with almost any token in your
-wallet, not just USDC:
+The merchant badge costs **0.95 USDC**. The hosted Kora settles it on a test
+network with free test USDC, so no real money moves. Paying with almost any
+token (not just USDC) works on **Solana mainnet**, where the token swaps exist:
+run your own copy on an app INFRA has opened live payments for to try it. The
+steps are the same either way:
 
 1. Sign in and verify (steps 1 to 3 above), then open **Merchant badge** and
    start the badge. INFRA asks you to approve it with your Connect code.
@@ -75,7 +78,8 @@ On the payment page and the public token board (`/solana-tokens`), CoinGecko:
   balances are read over Solana RPC.
 - Jupiter swaps the chosen token into exactly the USDC owed. The payer signs it
   in their own wallet.
-- The 0.95 USDC is then paid with x402 v2 on Solana mainnet, settled by PayAI.
+- The 0.95 USDC is then paid with x402 v2, settled by PayAI (on Solana mainnet
+  for apps with live payments; the hosted Kora uses Devnet test USDC).
 
 The pricing, risk checks, swaps and settlement run in
 **[PayV Engine](https://github.com/infraidentity/payv-engine)**, the engine
